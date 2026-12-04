@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Redux: Tooltips
+## Notes: Player, guild, spell and positioning options for tooltips.
+## Dependencies: Redux_Core
+## SavedVariables: Redux_TooltipsDB
+
+Inventory.lua
+Tooltips.lua
+Settings.lua

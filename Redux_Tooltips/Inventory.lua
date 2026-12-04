@@ -1,0 +1,151 @@
+local _, addon = ...
+local events = CreateFrame("Frame")
+local current, currentGUID
+local bankOpen = false
+local isSecret = issecretvalue or function() return false end
+
+-- Replace a snapshot only after every slot in the requested containers is readable.
+local function scan(containers)
+    local counts = {}
+    for _, bag in ipairs(containers) do
+        local slots = C_Container.GetContainerNumSlots(bag)
+        if not slots or slots == 0 then return end
+        for slot = 1, slots do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info then
+                local id, quantity = info.itemID, info.stackCount
+                if isSecret(id) or isSecret(quantity) or not id or not quantity then return end
+                counts[id] = (counts[id] or 0) + quantity
+            end
+        end
+    end
+    return counts
+end
+
+local function snapshot()
+    if not current then return end
+    local bags = {0}
+    for bag = 1, NUM_BAG_SLOTS or 4 do
+        if C_Container.GetContainerNumSlots(bag) > 0 then bags[#bags + 1] = bag end
+    end
+    local reagent = Enum.BagIndex.ReagentBag
+    if (NUM_REAGENTBAG_SLOTS or 0) > 0 and reagent and C_Container.GetContainerNumSlots(reagent) > 0 then
+        bags[#bags + 1] = reagent
+    end
+    if KEYRING_CONTAINER and C_Container.GetContainerNumSlots(KEYRING_CONTAINER) > 0 then
+        bags[#bags + 1] = KEYRING_CONTAINER
+    end
+    local counts = scan(bags)
+    if counts then current.bags, current.bagsAt = counts, time() end
+    if not bankOpen then return end
+
+    local bankType = Enum.BankType.Character
+    if C_Bank.CanViewBank and not C_Bank.CanViewBank(bankType) then return end
+    local tabs = C_Bank.FetchPurchasedBankTabIDs and C_Bank.FetchPurchasedBankTabIDs(bankType)
+    if not C_Bank.FetchPurchasedBankTabIDs then
+        tabs = {}
+        for bag = Enum.BagIndex.CharacterBankTab_1 or 6, Enum.BagIndex.CharacterBankTab_9 or Enum.BagIndex.CharacterBankTab_6 or 11 do
+            if C_Container.GetContainerNumSlots(bag) > 0 then tabs[#tabs + 1] = bag end
+        end
+    end
+    if tabs and #tabs > 0 then
+        local containers = {}
+        local first = Enum.BagIndex.CharacterBankTab_1
+        local equipment = Enum.BagIndex.Characterbanktab
+        local usesBags = C_Bank.ShouldUsePlayerBagsInBank and C_Bank.ShouldUsePlayerBagsInBank()
+        for _, bag in ipairs(tabs) do
+            local emptySlot = usesBags and first and equipment and bag > first
+                and C_Container.GetContainerNumSlots(first) > 0 and C_Container.GetContainerNumSlots(bag) == 0
+                and not C_Container.GetContainerItemID(equipment, bag - first + 1)
+            if not emptySlot then containers[#containers + 1] = bag end
+        end
+        counts = scan(containers)
+        if counts then current.bank, current.bankAt = counts, time() end
+    end
+end
+
+local function identify()
+    currentGUID = UnitGUID("player")
+    local name, realm = UnitFullName("player")
+    if not currentGUID or not name then return end
+    local records = addon.db.characters
+    current = records[currentGUID] or {}
+    records[currentGUID] = current
+    current.name = name .. "-" .. ((realm and realm ~= "") and realm or GetRealmName())
+end
+
+function addon.UpdateTracking()
+    events:UnregisterAllEvents()
+    if not (addon.db.enabled and addon.db.itemCounts) then return end
+    for _, event in ipairs({"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED"}) do
+        events:RegisterEvent(event)
+    end
+    if IsLoggedIn() then
+        identify()
+        bankOpen = C_Bank.CanViewBank and C_Bank.CanViewBank(Enum.BankType.Character)
+        snapshot()
+    end
+end
+
+events:SetScript("OnEvent", function(_, event)
+    if event == "BANKFRAME_CLOSED" then bankOpen = false; return end
+    if event == "PLAYER_ENTERING_WORLD" then identify() end
+    if event == "BANKFRAME_OPENED" then bankOpen = true end
+    snapshot()
+end)
+
+local function itemLevel(tooltip, data, link)
+    local level = C_Item.GetDetailedItemLevelInfo(link)
+    if isSecret(level) or not level or level < 1 then return end
+    local label = ITEM_LEVEL:format(level)
+    local prefix = tooltip:GetName() .. "TextLeft"
+    for index = 2, tooltip:NumLines() do
+        local line = _G[prefix .. index]
+        local text = line and line:GetText()
+        local lineData = data.lines and data.lines[index]
+        local kind = lineData and lineData.type
+        if Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemLevel and not isSecret(kind) and kind == Enum.TooltipDataLineType.ItemLevel then return end
+        if not isSecret(text) and text and text:find(label, 1, true) then return end
+    end
+    tooltip:AddLine(label, 1, 0.82, 0)
+end
+
+local function countText(record, key, id, dated)
+    if not record[key] then return "?" end
+    local value = tostring(record[key][id] or 0)
+    if dated then value = value .. " (" .. date("%Y-%m-%d", record[key .. "At"]) .. ")" end
+    return value
+end
+
+local function itemTooltip(tooltip, data)
+    if not addon.IsPrimaryTooltip(tooltip, data) then return end
+    local db = addon.db
+    if not (db.itemLevel or db.itemCounts) then return end
+    local _, link = tooltip:GetItem()
+    if isSecret(link) or not link then return end
+    if db.itemLevel then itemLevel(tooltip, data, link) end
+    local id = data.id
+    if not db.itemCounts or not current or isSecret(id) or type(id) ~= "number" then return end
+
+    tooltip:AddDoubleLine("Bags", countText(current, "bags", id), 1, 1, 1, 1, 1, 1)
+    local bank = current.bank and countText(current, "bank", id, not bankOpen) or "Visit your bank"
+    tooltip:AddDoubleLine("Personal bank", bank, 1, 1, 1, 1, 1, 1)
+    if not db.altCounts then return end
+    local matches = {}
+    for guid, record in pairs(db.characters) do
+        if guid ~= currentGUID and ((record.bags and record.bags[id]) or (record.bank and record.bank[id])) then
+            matches[#matches + 1] = record
+        end
+    end
+    table.sort(matches, function(a, b) return a.name < b.name end)
+    for _, record in ipairs(matches) do
+        local text = "Bags " .. countText(record, "bags", id, true) .. " / Bank " .. countText(record, "bank", id, true)
+        tooltip:AddDoubleLine(record.name, text, 0.8, 0.8, 0.8, 1, 1, 1)
+    end
+end
+
+function addon.InitializeInventory()
+    if type(addon.db.characters) ~= "table" then addon.db.characters = {} end
+    addon.UpdateTracking()
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, itemTooltip)
+end
