@@ -1880,7 +1880,8 @@ do  --DropdownFrame--
 		if not menuInfoGetter then return end
         MenuUtil.CreateContextMenu(self.Button, function(_, root)
             for _, option in ipairs(menuInfoGetter().widgets) do
-                root:CreateRadio(option.text, function() return option.selected end, option.onClickFunc)
+                local choice = root:CreateRadio(option.text, function() return option.selected end, option.onClickFunc)
+                if option.tooltip then Redux:SetChoiceTooltip(choice, option.text, option.tooltip) end
             end
         end)
 	end

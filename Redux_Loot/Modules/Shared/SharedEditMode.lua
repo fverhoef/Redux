@@ -343,6 +343,7 @@ do  --EditModeSettingsDialog
 	function EditModeSettingsDialogMixin:CreateUIPanelButton(widgetData)
 		local button = self:AcquireWidgetByType("UIPanelButton");
 		button:SetButtonText(widgetData.label);
+		Redux:SetOptionTooltip(button, widgetData.label, widgetData.tooltip);
 		button:SetScript("OnClick", widgetData.onClickFunc);
 		if (not widgetData.stateCheckFunc) or (widgetData.stateCheckFunc()) then
 			button:Enable();
