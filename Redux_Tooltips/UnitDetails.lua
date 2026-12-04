@@ -30,6 +30,27 @@ local function stripColor(s)
     return s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
 end
 
+-- Consume the native class-only row before layout so the next row moves up.
+function addon.SkipStandaloneClass(tooltip, line)
+    if not addon.db.levelDetails or not addon.db.enabled or tooltip:IsForbidden() then return end
+    local info = tooltip:GetProcessingTooltipInfo()
+    if not info or info ~= tooltip:GetPrimaryTooltipInfo() then return end
+    local data = info.tooltipData
+    if not data or not addon.IsPrimaryTooltip(tooltip, data) or secret(data.type)
+        or data.type ~= Enum.TooltipDataType.Unit or not data.lines or data.lines[1] == line then return end
+    if canaccesstable and not canaccesstable(line) then return end
+    local raw, right = line.leftText, line.rightText
+    if not text(raw) or secret(right) or text(right) then return end
+    local _, unit = tooltip:GetUnit()
+    if not identity(unit) then return end
+    local player = UnitIsPlayer(unit)
+    if not valid(player) or not player then return end
+    local class = UnitClass(unit)
+    if not text(class) or stripColor(raw):match("^%s*(.-)%s*$") ~= class then return end
+    local level = UnitLevel(unit)
+    return valid(level) and level ~= 0
+end
+
 local function decorateName(line, unit, player, db)
     local raw = line:GetText()
     if not text(raw) then return end
@@ -143,7 +164,7 @@ end
 local function styleBorder(frame, tooltip)
     local backdrop = tooltip.GetBackdrop and tooltip:GetBackdrop()
     local customEdge = backdrop and backdrop.edgeFile
-    frame:SetBackdrop({edgeFile=customEdge or [[Interface\Tooltips\UI-Tooltip-Border]], edgeSize=6})
+    frame:SetBackdrop({edgeFile=customEdge or [[Interface\Tooltips\UI-Tooltip-Border]], edgeSize=7})
     if customEdge then
         frame:SetBackdropBorderColor(tooltip:GetBackdropBorderColor())
     else
@@ -159,8 +180,8 @@ local function showHealth(tooltip, unit, player)
         track:SetAllPoints(bar)
         track:SetColorTexture(0.035, 0.035, 0.045, 1)
         local overlay = CreateFrame("Frame", nil, bar, "BackdropTemplate")
-        overlay:SetPoint("TOPLEFT", bar, "TOPLEFT", -2, 2)
-        overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 2, -2)
+        overlay:SetPoint("TOPLEFT", bar, "TOPLEFT", -3, 3)
+        overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 3, -3)
         health = {bar=bar, track=track, overlay=overlay, label=overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")}
         local font = health.label:GetFont()
         health.label:SetFont(font, 10, "OUTLINE")
@@ -177,8 +198,8 @@ local function showHealth(tooltip, unit, player)
     end
     health.unit = unit
     bar:ClearAllPoints()
-    bar:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", 4, 3)
-    bar:SetPoint("BOTTOMRIGHT", tooltip, "TOPRIGHT", -4, 3)
+    bar:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", 3, 4)
+    bar:SetPoint("BOTTOMRIGHT", tooltip, "TOPRIGHT", -3, 4)
     bar:SetHeight(8)
     local c = unitColor(unit, player)
     if c then bar:SetStatusBarColor(c.r,c.g,c.b) end

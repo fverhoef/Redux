@@ -125,6 +125,7 @@ loader:SetScript("OnEvent", function(self, _, name)
     addon.InitializeInventory()
     addon.InstallSpellStatsHooks()
     local types = Enum.TooltipDataType
+    TooltipDataProcessor.AddLinePreCall(TooltipDataProcessor.AllTypes, addon.SkipStandaloneClass)
     TooltipDataProcessor.AddTooltipPostCall(types.Unit, unitTooltip)
     TooltipDataProcessor.AddTooltipPostCall(types.Spell, spellTooltip)
     TooltipDataProcessor.AddTooltipPostCall(types.Spell, addon.AddSpellStats)
