@@ -2,9 +2,10 @@ local _, addon = ...
 local secret = issecretvalue or function() return false end
 
 local function plain(line)
-    if not line then return "" end
+    if not line or not line:IsShown() then return "" end
     local text = line:GetText()
-    if secret(text) or type(text) ~= "string" then return "" end
+    if secret(text) then return "", true end
+    if type(text) ~= "string" then return "" end
     return text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
         :gsub("–", "-"):gsub("—", "-"):gsub(" ", " "):gsub("(%d),(%d%d%d)", "%1%2")
         :gsub("(%d),(%d%d%d)", "%1%2"):lower():match("^%s*(.-)%s*$")
@@ -76,6 +77,7 @@ local function manaFromPercent(id)
     end
 end
 
+local lastHaste
 local function globalCooldown(id)
     local base = 1.5
     if GetSpellBaseCooldown and not secret(id) and type(id) == "number" then
@@ -84,45 +86,109 @@ local function globalCooldown(id)
     end
     local haste = 0
     if UnitSpellHaste then haste = UnitSpellHaste("player") elseif GetHaste then haste = GetHaste() end
-    if not readableNumber(haste) then return end
+    if readableNumber(haste) then lastHaste = haste end
+    haste = lastHaste or 0
     return math.max(math.min(1, base), base / math.max(0.01, 1 + haste / 100))
 end
 
-function addon.AddSpellStats(tooltip, data)
-    if not addon.db.spellStats or not addon.IsPrimaryTooltip(tooltip, data) then return end
+local snapshots = {}
+
+local function setStat(tooltip, prefix, index, label, value)
+    local right = index and _G[prefix .. "Right" .. index]
+    if right then
+        right:SetText(value)
+        right:Show()
+    else
+        tooltip:AddDoubleLine(label, value, 1, 0.82, 0, 1, 1, 1)
+    end
+end
+
+local function render(tooltip, id)
+    if not addon.db.enabled or not addon.db.spellStats or tooltip:IsForbidden() or tooltip:IsProtected() then return end
     local locale = GetLocale()
-    if locale ~= "enUS" and locale ~= "enGB" then return end
-    local prefix = tooltip:GetName() .. "Text"
-    local cast, mana, channel
+    local name = tooltip:GetName()
+    if not name or (locale ~= "enUS" and locale ~= "enGB") then return end
+    if not readableNumber(id) then id = nil end
+    local prefix = name .. "Text"
+    local cast, mana, channel, restricted, dpsRow, manaRow
     local description = {}
     for i = 2, tooltip:NumLines() do
-        for _, side in ipairs({"Left", "Right"}) do
-            local text = plain(_G[prefix .. side .. i])
-            if text == "dps (per cast)" or text == "damage per mana" then return end
-            if text:match("^instant%f[%A]") then
-                cast = 0
-            elseif text:find("channeled", 1, true) or text:find("channelled", 1, true) then
-                channel = true
-                cast = tonumber(text:match("(" .. number .. ")%s*sec")) or cast
-            elseif text:match("^" .. number .. "%s*sec%a*%s+cast") then
-                cast = tonumber(text:match("^(" .. number .. ")"))
-            elseif text:match("^" .. number .. "%s+mana$") then
-                mana = tonumber(text:match("^(" .. number .. ")"))
-            elseif text:match("^" .. number .. "%%%s+of%s+base%s+mana") then
-                mana = manaFromPercent(data.id)
-            elseif text ~= "" then
-                description[#description + 1] = text
+        local left, hidden = plain(_G[prefix .. "Left" .. i])
+        if left == "dps (per cast)" then
+            dpsRow = i
+        elseif left == "damage per mana" then
+            manaRow = i
+        else
+            local right, hiddenRight = plain(_G[prefix .. "Right" .. i])
+            restricted = restricted or hidden or hiddenRight
+            for _, text in ipairs({left, right}) do
+                if text:match("^instant%f[%A]") then
+                    cast = 0
+                elseif text:find("channeled", 1, true) or text:find("channelled", 1, true) then
+                    channel = true
+                    cast = tonumber(text:match("(" .. number .. ")%s*sec")) or cast
+                elseif text:match("^" .. number .. "%s*sec%a*%s+cast") then
+                    cast = tonumber(text:match("^(" .. number .. ")"))
+                elseif text:match("^" .. number .. "%s+mana$") then
+                    mana = tonumber(text:match("^(" .. number .. ")"))
+                elseif text:match("^" .. number .. "%%%s+of%s+base%s+mana") then
+                    mana = manaFromPercent(id)
+                elseif text ~= "" and not text:match("^cooldown remaining") then
+                    description[#description + 1] = text
+                end
             end
         end
     end
+
     local damage, duration = parseDamage(table.concat(description, " "))
-    if not damage then return end
     if channel then cast = cast or duration end
-    local gcd = globalCooldown(data.id)
-    if cast and gcd and math.max(cast, gcd) > 0 then
-        tooltip:AddDoubleLine("DPS (per cast)", ("%.1f"):format(damage / math.max(cast, gcd)), 1, 0.82, 0, 1, 1, 1)
+    -- On a restricted refresh use only previously readable inputs for this exact spell rank.
+    local previous = id and snapshots[id]
+    if restricted and previous then
+        damage = damage or previous.damage
+        cast = cast or previous.cast
+        mana = mana or previous.mana
+    elseif id and not restricted then
+        snapshots[id] = damage and {damage=damage, cast=cast, mana=mana} or nil
+    end
+    if not damage then return end
+    if cast then
+        local seconds = math.max(cast, globalCooldown(id))
+        if seconds > 0 then
+            setStat(tooltip, prefix, dpsRow, "DPS (per cast)", ("%.1f"):format(damage / seconds))
+        end
     end
     if mana and mana > 0 then
-        tooltip:AddDoubleLine("Damage per mana", ("%.2f"):format(damage / mana), 1, 0.82, 0, 1, 1, 1)
+        setStat(tooltip, prefix, manaRow, "Damage per mana", ("%.2f"):format(damage / mana))
     end
+end
+
+function addon.AddSpellStats(tooltip, data)
+    if addon.IsPrimaryTooltip(tooltip, data) then render(tooltip, data.id) end
+end
+
+-- Action buttons can refresh through SetAction as well as TOOLTIP_DATA_UPDATE.
+-- Resolve the current slot again each time so changing buttons cannot reuse another spell's stats.
+local function actionStats(tooltip, slot)
+    if not addon.db.enabled or not addon.db.spellStats or not readableNumber(slot) then return end
+    if tooltip:IsForbidden() or tooltip:IsProtected() then return end
+    local kind, id = GetActionInfo(slot)
+    if secret(kind) or kind ~= "spell" then return end
+    local lines = tooltip:NumLines()
+    render(tooltip, id)
+    if tooltip:NumLines() > lines and tooltip:IsShown() then tooltip:Show() end
+end
+
+function addon.InstallSpellStatsHooks()
+    hooksecurefunc(GameTooltip, "SetAction", actionStats)
+    hooksecurefunc(GameTooltip, "RebuildFromTooltipInfo", function(tooltip)
+        if not addon.db.enabled or not addon.db.spellStats or tooltip:IsForbidden() or tooltip:IsProtected() then return end
+        local info = tooltip:GetPrimaryTooltipInfo()
+        if info and (not canaccesstable or canaccesstable(info)) and not secret(info.getterName) then
+            local args = info.getterArgs
+            if info.getterName == "GetAction" and args and (not canaccesstable or canaccesstable(args)) then
+                actionStats(tooltip, args[1])
+            end
+        end
+    end)
 end

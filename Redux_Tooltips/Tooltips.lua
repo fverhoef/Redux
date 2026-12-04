@@ -123,6 +123,7 @@ loader:SetScript("OnEvent", function(self, _, name)
     if not validAnchor then db.anchor = defaults.anchor end
     Redux_TooltipsDB, addon.db = db, db
     addon.InitializeInventory()
+    addon.InstallSpellStatsHooks()
     local types = Enum.TooltipDataType
     TooltipDataProcessor.AddTooltipPostCall(types.Unit, unitTooltip)
     TooltipDataProcessor.AddTooltipPostCall(types.Spell, spellTooltip)
