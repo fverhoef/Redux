@@ -39,10 +39,10 @@ local function button(title, help, x, y, width)
     return control
 end
 
-local function selectOption(key, title, help, choices, y, apply)
+local function selectOption(key, title, help, choices, y, apply, defaultValue)
     label(title, 20, y-6, "GameFontHighlight")
     local control = button(title, help, 140, y, 205)
-    defaults[key] = choices[1][1]
+    defaults[key] = defaultValue or choices[1][1]
     local function refresh()
         for _, choice in ipairs(choices) do
             if addon.db[key] == choice[1] then control:SetText(choice[2]); return end
@@ -105,7 +105,7 @@ textField("unitHealth", "Health text", "unit frames", -141)
 textField("unitPower", "Power text", "unit frames", -172)
 textField("plateHealth", "Health text", "nameplates", -246)
 textField("platePower", "Power text", "nameplates, beside health when there is no visible power bar", -277)
-selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -308, addon.RefreshUnits)
+selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -308, addon.RefreshUnits, "CovenantSanctum-Renown-Arrow")
 label("Player cast bar", 16, -354)
 checkbox("castPushback", "Show total pushback on the cast timer", "Show seconds added to a cast or lost from a channel beside the countdown. Enable the player cast timer in Edit Mode.", -373, addon.UpdatePushback)
 local sizes = {{"default", "Game default"}}

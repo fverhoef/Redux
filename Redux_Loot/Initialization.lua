@@ -167,7 +167,7 @@ addon.GetValidOptionChoice = GetValidOptionChoice;
 
 
 local DefaultValues = {
-	LootUI = false,
+	LootUI = true,
 		LootUI_FontSize = 12,
 		LootUI_FadeDelayPerItem = 0.25,
 		LootUI_ItemsPerPage = 6,
@@ -188,7 +188,7 @@ local DefaultValues = {
 		LootUI_UseHotkey = true,
 		LootUI_HotkeyName = "E",
 
-	FastLoot = false,
+	FastLoot = true,
 		FastLoot_Speed = 2,
 }
 
