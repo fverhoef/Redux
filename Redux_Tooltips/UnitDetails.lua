@@ -119,13 +119,6 @@ function addon.RestoreHealth()
     bar:SetStatusBarColor(unpack(health.color))
 end
 
-local breakpoints = {
-    {breakpoint=1001, abbreviation="k", significandDivisor=100, fractionDivisor=10, abbreviationIsGlobal=false},
-    {breakpoint=1, abbreviation="", significandDivisor=1, fractionDivisor=1, abbreviationIsGlobal=false},
-}
-local healthFormat = {breakpointData=breakpoints}
-if CreateAbbreviateConfig then healthFormat.config = CreateAbbreviateConfig(breakpoints) end
-
 local function refreshHealth()
     local unit = health.unit
     if not unit then return end
@@ -135,7 +128,7 @@ local function refreshHealth()
         health.label:SetText(DEAD or "Dead")
     elseif secret(value) or secret(maximum) then
         local percent = UnitHealthPercent(unit, false, CurveConstants.ScaleTo100)
-        health.label:SetFormattedText("%s (%d%%)", AbbreviateNumbers(value, healthFormat), percent)
+        health.label:SetFormattedText("%s (%d%%)", AbbreviateNumbers(value), percent)
     elseif value and maximum and maximum > 0 then
         local amount = value > 1000 and ("%.1fk"):format(value / 1000) or tostring(value)
         health.label:SetFormattedText("%s (%d%%)", amount, math.floor(value * 100 / maximum + 0.5))
