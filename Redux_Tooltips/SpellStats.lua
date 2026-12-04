@@ -93,13 +93,17 @@ end
 
 local snapshots = {}
 
+local ownedRows = setmetatable({}, {__mode = "k"})
+
 local function setStat(tooltip, prefix, index, label, value)
     local right = index and _G[prefix .. "Right" .. index]
     if right then
         right:SetText(value)
         right:Show()
+        return index
     else
         tooltip:AddDoubleLine(label, value, 1, 0.82, 0, 1, 1, 1)
+        return tooltip:NumLines()
     end
 end
 
@@ -109,14 +113,20 @@ local function render(tooltip, id)
     local name = tooltip:GetName()
     if not name or (locale ~= "enUS" and locale ~= "enGB") then return end
     if not readableNumber(id) then id = nil end
+    local build = tooltip:GetPrimaryTooltipInfo()
+    local rows = ownedRows[tooltip]
+    if not rows or rows.build ~= build then
+        rows = {build=build}
+        ownedRows[tooltip] = rows
+    end
     local prefix = name .. "Text"
     local cast, mana, channel, restricted, dpsRow, manaRow
     local description = {}
     for i = 2, tooltip:NumLines() do
         local left, hidden = plain(_G[prefix .. "Left" .. i])
-        if left == "dps (per cast)" then
+        if left == "dps (per cast)" or (rows.dps == i and (hidden or left == "")) then
             dpsRow = i
-        elseif left == "damage per mana" then
+        elseif left == "damage per mana" or (rows.mana == i and (hidden or left == "")) then
             manaRow = i
         else
             local right, hiddenRight = plain(_G[prefix .. "Right" .. i])
@@ -155,34 +165,49 @@ local function render(tooltip, id)
     if cast then
         local seconds = math.max(cast, globalCooldown(id))
         if seconds > 0 then
-            setStat(tooltip, prefix, dpsRow, "DPS (per cast)", ("%.1f"):format(damage / seconds))
+            rows.dps = setStat(tooltip, prefix, dpsRow, "DPS (per cast)", ("%.1f"):format(damage / seconds))
         end
     end
     if mana and mana > 0 then
-        setStat(tooltip, prefix, manaRow, "Damage per mana", ("%.2f"):format(damage / mana))
+        rows.mana = setStat(tooltip, prefix, manaRow, "Damage per mana", ("%.2f"):format(damage / mana))
     end
 end
 
 function addon.AddSpellStats(tooltip, data)
-    if addon.IsPrimaryTooltip(tooltip, data) then render(tooltip, data.id) end
+    if not addon.IsPrimaryTooltip(tooltip, data) then return end
+    -- SetAction and cooldown rebuilds finish after the data processor. Give
+    -- those paths sole ownership of action-button rows, once native lines settle.
+    local info = tooltip:GetPrimaryTooltipInfo()
+    if tooltip == GameTooltip and info and not secret(info.getterName) and info.getterName == "GetAction" then
+        return
+    end
+    render(tooltip, data.id)
 end
 
 -- Action buttons can refresh through SetAction as well as TOOLTIP_DATA_UPDATE.
 -- Resolve the current slot again each time so changing buttons cannot reuse another spell's stats.
 local function actionStats(tooltip, slot)
-    if not addon.db.enabled or not addon.db.spellStats or not readableNumber(slot) then return end
+    if not addon.db.enabled or not (addon.db.spellStats or addon.db.spellIcons) or not readableNumber(slot) then return end
     if tooltip:IsForbidden() or tooltip:IsProtected() then return end
     local kind, id = GetActionInfo(slot)
-    if secret(kind) or kind ~= "spell" then return end
+    if secret(kind) then return end
+    if kind == "macro" and GetMacroSpell and readableNumber(id) then
+        id = GetMacroSpell(id)
+        if not readableNumber(id) then return end
+    elseif kind ~= "spell" then
+        return
+    end
+    addon.UpdateSpellIcon(tooltip, id)
     local lines = tooltip:NumLines()
     render(tooltip, id)
     if tooltip:NumLines() > lines and tooltip:IsShown() then tooltip:Show() end
 end
 
 function addon.InstallSpellStatsHooks()
+    GameTooltip:HookScript("OnTooltipCleared", function(tooltip) ownedRows[tooltip] = nil end)
     hooksecurefunc(GameTooltip, "SetAction", actionStats)
     hooksecurefunc(GameTooltip, "RebuildFromTooltipInfo", function(tooltip)
-        if not addon.db.enabled or not addon.db.spellStats or tooltip:IsForbidden() or tooltip:IsProtected() then return end
+        if not addon.db.enabled or not (addon.db.spellStats or addon.db.spellIcons) or tooltip:IsForbidden() or tooltip:IsProtected() then return end
         local info = tooltip:GetPrimaryTooltipInfo()
         if info and (not canaccesstable or canaccesstable(info)) and not secret(info.getterName) then
             local args = info.getterArgs

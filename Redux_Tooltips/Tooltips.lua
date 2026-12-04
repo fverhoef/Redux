@@ -83,18 +83,24 @@ local function unitTooltip(tooltip, data)
     end
 end
 
-local function spellTooltip(tooltip, data)
-    if not primary(tooltip, data) or not db.spellIcons then return end
-    local id = data.id
+function addon.UpdateSpellIcon(tooltip, id)
+    if not db.spellIcons then return end
     if isSecret(id) or type(id) ~= "number" or id <= 0 then return end
     local line = _G[tooltip:GetName() .. "TextLeft1"]
-    local text = line and line:GetText()
-    if not readableText(text) or text:find("|T", 1, true) or text:find("|A", 1, true) then return end
+    if not line then return end
+    local text = line:GetText()
+    if readableText(text) and (text:find("|T", 1, true) or text:find("|A", 1, true)) then return end
     local info = C_Spell.GetSpellInfo(id)
+    if not readableText(text) then text = info and info.name end
+    if not readableText(text) then return end
     local icon = info and info.iconID
     if not isSecret(icon) and type(icon) == "number" and icon > 0 then
         line:SetFormattedText("|T%d:16:16|t %s", icon, text)
     end
+end
+
+local function spellTooltip(tooltip, data)
+    if primary(tooltip, data) then addon.UpdateSpellIcon(tooltip, data.id) end
 end
 
 local function defaultAnchor(tooltip, owner)
