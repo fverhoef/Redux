@@ -118,7 +118,8 @@ local function paint(frame, unit, plate)
         if not health:IsShown() then
             draw(health)
             host, above = frame, frame.name
-        elseif frame.name:GetPoint(1) == "LEFT" then
+        elseif NamePlateSetupOptions and NamePlateConstants and NamePlateConstants.NAME_ANCHOR_STYLES
+            and NamePlateSetupOptions.unitNameAnchorStyle == NamePlateConstants.NAME_ANCHOR_STYLES.InsideHealthBar then
             above = health
         end
         if host ~= frame then draw(frame) end
