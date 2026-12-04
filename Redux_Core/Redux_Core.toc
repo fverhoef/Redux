@@ -1,0 +1,5 @@
+## Interface: 16001
+## Title: Redux: Core
+## Notes: Module registry and settings for Redux.
+
+Core.lua

@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: Redux: Loot
+## Notes: Configurable loot window and fast auto loot.
+## Author: Redux; original Plumber loot implementation by Raenore and Peterodox
+## Dependencies: Redux_Core
+## SavedVariables: Redux_LootDB
+## SavedVariablesPerCharacter: Redux_LootDB_PC
+
+Initialization.lua
+Locales\Localization.xml
+API.lua
+Modules\Shared\Easing.lua
+Modules\Shared\Sliders.xml
+Modules\Shared\SharedWidgets.lua
+Modules\Shared\SharedEditMode.lua
+Modules\LootUI\LootUI.xml
+Settings.lua
