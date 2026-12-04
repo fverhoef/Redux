@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Redux: Frames
+## Notes: Customize action buttons, unit frames, nameplates and the player cast timer.
+## Dependencies: Redux_Core
+## SavedVariables: Redux_FramesDB
+
+ActionButtons.lua
+CastBar.lua
+UnitText.lua
+Settings.lua
