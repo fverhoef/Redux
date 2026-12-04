@@ -64,6 +64,8 @@ local function draw(bar, value, extra, nativeStatus, above)
     end
     if not state then
         local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall", 7)
+        label:SetShadowColor(0, 0, 0, 0.9)
+        label:SetShadowOffset(1, -1)
         state = {label=label, muted={}}
         states[bar] = state
     end
@@ -107,7 +109,8 @@ local function paint(frame, unit, plate)
     local health, power = frameBars(frame)
     local db = addon.db
     local exists = UnitExists(unit)
-    if secret(exists) or not exists then
+    local dead = UnitIsDeadOrGhost(unit)
+    if secret(exists) or not exists or secret(dead) or dead then
         draw(health); draw(power); if plate then draw(frame) end
         return
     end
@@ -211,7 +214,7 @@ end
 function addon.InitializeUnits()
     for _, event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED","GROUP_ROSTER_UPDATE",
         "UNIT_ENTERED_VEHICLE","UNIT_EXITED_VEHICLE","UNIT_PET","UNIT_TARGET","INSTANCE_ENCOUNTER_ENGAGE_UNIT","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED",
-        "UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_DISPLAYPOWER"}) do
+        "UNIT_FLAGS","UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_DISPLAYPOWER"}) do
         events:RegisterEvent(event)
     end
     events:SetScript("OnEvent",function(_,event,unit)
@@ -232,7 +235,7 @@ function addon.InitializeUnits()
             targetMarker()
         elseif event == "UNIT_TARGET" then
             if unit == "target" or unit == "focus" then addon.RefreshUnits() end
-        elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_POWER_UPDATE"
+        elseif event == "UNIT_FLAGS" or event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_POWER_UPDATE"
             or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
             if plates[unit] then paint(plates[unit],unit,true) end
             if byUnit[unit] then
