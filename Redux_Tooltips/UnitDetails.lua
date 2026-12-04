@@ -113,6 +113,7 @@ function addon.RestoreHealth()
     local bar = health.bar
     health.unit = nil
     health.overlay:Hide()
+    health.track:Hide()
     bar:ClearAllPoints()
     for _, point in ipairs(health.points) do bar:SetPoint(unpack(point)) end
     bar:SetHeight(health.height)
@@ -137,44 +138,16 @@ local function refreshHealth()
     end
 end
 
--- Reuse the tooltip's edge and corner art at a size that fits a narrow bar.
-local pieces = {
-    TopLeftCorner="TOPLEFT", TopRightCorner="TOPRIGHT",
-    BottomLeftCorner="BOTTOMLEFT", BottomRightCorner="BOTTOMRIGHT",
-    TopEdge={"TOPLEFT", "TOPRIGHT", 4, -4}, BottomEdge={"BOTTOMLEFT", "BOTTOMRIGHT", 4, -4},
-    LeftEdge={"TOPLEFT", "BOTTOMLEFT", -4, 4}, RightEdge={"TOPRIGHT", "BOTTOMRIGHT", -4, 4},
-}
-
+-- Use a single tooltip border sized for this bar. The tooltip's large atlas
+-- corners contain transparent padding and distort when squeezed to bar height.
 local function styleBorder(frame, tooltip)
-    local source = tooltip.NineSlice
-    if source and source.TopEdge and source.TopEdge:GetTexture() then
-        for key, anchors in pairs(pieces) do
-            local original = source[key]
-            if original then
-                local piece = frame[key]
-                if not piece then
-                    piece = frame:CreateTexture(nil, "BORDER")
-                    frame[key] = piece
-                    piece:SetSize(4, 4)
-                    if type(anchors) == "string" then
-                        piece:SetPoint(anchors)
-                    elseif key == "LeftEdge" or key == "RightEdge" then
-                        piece:SetPoint(anchors[1], frame, anchors[1], 0, anchors[3])
-                        piece:SetPoint(anchors[2], frame, anchors[2], 0, anchors[4])
-                    else
-                        piece:SetPoint(anchors[1], frame, anchors[1], anchors[3], 0)
-                        piece:SetPoint(anchors[2], frame, anchors[2], anchors[4], 0)
-                    end
-                end
-                piece:SetTexture(original:GetTexture())
-                piece:SetTexCoord(original:GetTexCoord())
-                piece:SetVertexColor(original:GetVertexColor())
-            end
-        end
+    local backdrop = tooltip.GetBackdrop and tooltip:GetBackdrop()
+    local customEdge = backdrop and backdrop.edgeFile
+    frame:SetBackdrop({edgeFile=customEdge or [[Interface\Tooltips\UI-Tooltip-Border]], edgeSize=6})
+    if customEdge then
+        frame:SetBackdropBorderColor(tooltip:GetBackdropBorderColor())
     else
-        local backdrop = tooltip.GetBackdrop and tooltip:GetBackdrop()
-        frame:SetBackdrop({edgeFile=backdrop and backdrop.edgeFile or [[Interface\Tooltips\UI-Tooltip-Border]], edgeSize=6})
-        if backdrop then frame:SetBackdropBorderColor(tooltip:GetBackdropBorderColor()) end
+        frame:SetBackdropBorderColor(1, 0.82, 0.55, 1)
     end
 end
 
@@ -182,10 +155,13 @@ local function showHealth(tooltip, unit, player)
     if tooltip ~= GameTooltip or not GameTooltipStatusBar then return end
     local bar = GameTooltipStatusBar
     if not health then
+        local track = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+        track:SetAllPoints(bar)
+        track:SetColorTexture(0.035, 0.035, 0.045, 1)
         local overlay = CreateFrame("Frame", nil, bar, "BackdropTemplate")
-        overlay:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
-        overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
-        health = {bar=bar, overlay=overlay, label=overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")}
+        overlay:SetPoint("TOPLEFT", bar, "TOPLEFT", -2, 2)
+        overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 2, -2)
+        health = {bar=bar, track=track, overlay=overlay, label=overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")}
         local font = health.label:GetFont()
         health.label:SetFont(font, 10, "OUTLINE")
         health.label:SetPoint("CENTER")
@@ -206,6 +182,7 @@ local function showHealth(tooltip, unit, player)
     bar:SetHeight(8)
     local c = unitColor(unit, player)
     if c then bar:SetStatusBarColor(c.r,c.g,c.b) end
+    health.track:Show()
     health.overlay:Show()
     refreshHealth()
 end
