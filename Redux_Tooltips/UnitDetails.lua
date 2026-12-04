@@ -112,47 +112,108 @@ function addon.RestoreHealth()
     if not health or not health.unit then return end
     local bar = health.bar
     health.unit = nil
-    health.label:Hide()
+    health.overlay:Hide()
     bar:ClearAllPoints()
     for _, point in ipairs(health.points) do bar:SetPoint(unpack(point)) end
     bar:SetHeight(health.height)
     bar:SetStatusBarColor(unpack(health.color))
 end
 
+local breakpoints = {
+    {breakpoint=1001, abbreviation="k", significandDivisor=100, fractionDivisor=10, abbreviationIsGlobal=false},
+    {breakpoint=1, abbreviation="", significandDivisor=1, fractionDivisor=1, abbreviationIsGlobal=false},
+}
+local healthFormat = {breakpointData=breakpoints}
+if CreateAbbreviateConfig then healthFormat.config = CreateAbbreviateConfig(breakpoints) end
+
 local function refreshHealth()
-    if not health.unit then return end
     local unit = health.unit
-    local value, maximum = health.bar:GetValue(), select(2, health.bar:GetMinMaxValues())
-    if not valid(value) or not valid(maximum) or maximum <= 0 then health.label:SetText(""); return end
+    if not unit then return end
+    local value, maximum = UnitHealth(unit), UnitHealthMax(unit)
     local dead = UnitIsDeadOrGhost(unit)
-    if valid(dead) and dead then health.label:SetText(DEAD or "Dead")
-    elseif maximum == 1 then health.label:SetFormattedText("%d%%", math.floor(value*100+0.5))
-    else health.label:SetFormattedText("%s / %s", (BreakUpLargeNumbers or tostring)(value), (BreakUpLargeNumbers or tostring)(maximum)) end
+    if valid(dead) and dead then
+        health.label:SetText(DEAD or "Dead")
+    elseif secret(value) or secret(maximum) then
+        local percent = UnitHealthPercent(unit, false, CurveConstants.ScaleTo100)
+        health.label:SetFormattedText("%s (%d%%)", AbbreviateNumbers(value, healthFormat), percent)
+    elseif value and maximum and maximum > 0 then
+        local amount = value > 1000 and ("%.1fk"):format(value / 1000) or tostring(value)
+        health.label:SetFormattedText("%s (%d%%)", amount, math.floor(value * 100 / maximum + 0.5))
+    else
+        health.label:SetText("")
+    end
+end
+
+-- Reuse the tooltip's edge and corner art at a size that fits a narrow bar.
+local pieces = {
+    TopLeftCorner="TOPLEFT", TopRightCorner="TOPRIGHT",
+    BottomLeftCorner="BOTTOMLEFT", BottomRightCorner="BOTTOMRIGHT",
+    TopEdge={"TOPLEFT", "TOPRIGHT", 4, -4}, BottomEdge={"BOTTOMLEFT", "BOTTOMRIGHT", 4, -4},
+    LeftEdge={"TOPLEFT", "BOTTOMLEFT", -4, 4}, RightEdge={"TOPRIGHT", "BOTTOMRIGHT", -4, 4},
+}
+
+local function styleBorder(frame, tooltip)
+    local source = tooltip.NineSlice
+    if source and source.TopEdge and source.TopEdge:GetTexture() then
+        for key, anchors in pairs(pieces) do
+            local original = source[key]
+            if original then
+                local piece = frame[key]
+                if not piece then
+                    piece = frame:CreateTexture(nil, "BORDER")
+                    frame[key] = piece
+                    piece:SetSize(4, 4)
+                    if type(anchors) == "string" then
+                        piece:SetPoint(anchors)
+                    elseif key == "LeftEdge" or key == "RightEdge" then
+                        piece:SetPoint(anchors[1], frame, anchors[1], 0, anchors[3])
+                        piece:SetPoint(anchors[2], frame, anchors[2], 0, anchors[4])
+                    else
+                        piece:SetPoint(anchors[1], frame, anchors[1], anchors[3], 0)
+                        piece:SetPoint(anchors[2], frame, anchors[2], anchors[4], 0)
+                    end
+                end
+                piece:SetTexture(original:GetTexture())
+                piece:SetTexCoord(original:GetTexCoord())
+                piece:SetVertexColor(original:GetVertexColor())
+            end
+        end
+    else
+        local backdrop = tooltip.GetBackdrop and tooltip:GetBackdrop()
+        frame:SetBackdrop({edgeFile=backdrop and backdrop.edgeFile or [[Interface\Tooltips\UI-Tooltip-Border]], edgeSize=6})
+        if backdrop then frame:SetBackdropBorderColor(tooltip:GetBackdropBorderColor()) end
+    end
 end
 
 local function showHealth(tooltip, unit, player)
     if tooltip ~= GameTooltip or not GameTooltipStatusBar then return end
     local bar = GameTooltipStatusBar
     if not health then
-        health = {bar=bar, label=bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")}
+        local overlay = CreateFrame("Frame", nil, bar, "BackdropTemplate")
+        overlay:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
+        overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
+        health = {bar=bar, overlay=overlay, label=overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")}
+        local font = health.label:GetFont()
+        health.label:SetFont(font, 10, "OUTLINE")
         health.label:SetPoint("CENTER")
         bar:HookScript("OnValueChanged", refreshHealth)
         tooltip:HookScript("OnHide", addon.RestoreHealth)
         tooltip:HookScript("OnTooltipCleared", addon.RestoreHealth)
     end
     if not health.unit then
+        styleBorder(health.overlay, tooltip)
         health.points = {}
         for i = 1, bar:GetNumPoints() do health.points[i] = {bar:GetPoint(i)} end
         health.height, health.color = bar:GetHeight(), {bar:GetStatusBarColor()}
     end
     health.unit = unit
     bar:ClearAllPoints()
-    bar:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", 3, 2)
-    bar:SetPoint("BOTTOMRIGHT", tooltip, "TOPRIGHT", -3, 2)
-    bar:SetHeight(12)
+    bar:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", 4, 3)
+    bar:SetPoint("BOTTOMRIGHT", tooltip, "TOPRIGHT", -4, 3)
+    bar:SetHeight(8)
     local c = unitColor(unit, player)
     if c then bar:SetStatusBarColor(c.r,c.g,c.b) end
-    health.label:Show()
+    health.overlay:Show()
     refreshHealth()
 end
 
