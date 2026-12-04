@@ -37,7 +37,7 @@ speedLabel:SetText(addon.L["LootUI Option Loot Speed"])
 local speed = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
 speed:SetPoint("LEFT", speedLabel, "RIGHT", 12, 0)
 speed:SetWidth(150)
-speed:SetupMenu(function(_, root)
+local function buildSpeedMenu(_, root)
     -- The shared list is ordered Moderate, Maximum. Present the default first.
     for i = #fastLoot.LootSpeedOptions, 1, -1 do
         local option = fastLoot.LootSpeedOptions[i]
@@ -49,7 +49,7 @@ speed:SetupMenu(function(_, root)
         end)
         Redux:SetChoiceTooltip(choice, option.label, option.tooltip)
     end
-end)
+end
 Redux:SetOptionTooltip(speed, speedLabel:GetText(), "Choose when automatic looting starts. This applies to both loot windows.")
 Redux:SetOptionTooltip(window, window.Text:GetText(), "Show a list of received items after auto loot, or select individual items when looting manually.")
 Redux:SetOptionTooltip(fast, fast.Text:GetText(), "Collect available items automatically during auto loot. The custom loot window includes this feature.")
@@ -79,4 +79,9 @@ function panel:Refresh()
     fast:SetEnabled(not enabled)
     speed:GenerateMenu()
 end
-panel:SetScript("OnShow", panel.Refresh)
+-- SetupMenu evaluates radio selections immediately, so wait for saved settings.
+addon.CallbackRegistry:Register("DBLoaded", function()
+    speed:SetupMenu(buildSpeedMenu)
+    panel:SetScript("OnShow", panel.Refresh)
+    if panel:IsShown() then panel:Refresh() end
+end)
