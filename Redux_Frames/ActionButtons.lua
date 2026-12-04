@@ -7,9 +7,13 @@ local pending = false
 local function tint(button, outOfRange)
     local overlay = overlays[button]
     if outOfRange and not overlay then
-        if not (button.icon or button.Icon) then return end
-        overlay = button:CreateTexture(nil, "ARTWORK", nil, 7)
-        overlay:SetAllPoints(button)
+        local icon = button.icon or button.Icon
+        if not icon then return end
+        overlay = button:CreateTexture(nil, "BORDER", nil, -8)
+        overlay:SetAllPoints(icon)
+        for i = 1, icon:GetNumMaskTextures() do
+            overlay:AddMaskTexture(icon:GetMaskTexture(i))
+        end
         overlay:SetColorTexture(1, 0, 0, 0.55)
         overlays[button] = overlay
     end
