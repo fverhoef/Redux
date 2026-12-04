@@ -35,6 +35,7 @@ addon.IsPrimaryTooltip = primary
 
 local function unitTooltip(tooltip, data)
     if not primary(tooltip, data) or not (db.classColor or db.guildColor or db.guildRank) then return end
+    if not tooltip.GetUnit then return end
     local _, unit = tooltip:GetUnit()
     if not readableText(unit) then return end
     if C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret then

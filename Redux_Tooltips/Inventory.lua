@@ -98,6 +98,23 @@ end)
 -- right-hand columns, and the line indices used by other tooltip extensions.
 local movedLevel = setmetatable({}, {__mode = "k"})
 
+-- Some Forever tooltip frames expose tooltip data without the GameTooltip item accessor.
+function addon.GetTooltipItem(tooltip, data)
+    local link = data.hyperlink
+    if not isSecret(link) and type(link) == "string" then return link end
+    if tooltip.GetItem then
+        local _, displayed = tooltip:GetItem()
+        if not isSecret(displayed) and type(displayed) == "string" then return displayed end
+    end
+    local guid = data.guid
+    if not isSecret(guid) and guid and C_Item.GetItemLinkByGUID then
+        link = C_Item.GetItemLinkByGUID(guid)
+        if not isSecret(link) and type(link) == "string" then return link end
+    end
+    local id = data.id
+    if not isSecret(id) and type(id) == "number" and id > 0 then return id end
+end
+
 local function afterItemTitle(tooltip, line)
     if not addon.db.itemLevel or not addon.db.enabled or tooltip:IsForbidden() or tooltip:NumLines() ~= 1 then return end
     movedLevel[tooltip] = nil
@@ -106,7 +123,7 @@ local function afterItemTitle(tooltip, line)
     local data = info.tooltipData
     if not data or not addon.IsPrimaryTooltip(tooltip, data) or isSecret(data.type)
         or data.type ~= Enum.TooltipDataType.Item or not data.lines or data.lines[1] ~= line then return end
-    local _, link = tooltip:GetItem()
+    local link = addon.GetTooltipItem(tooltip, data)
     if isSecret(link) or not link then return end
     local equippable = C_Item.IsEquippableItem(link)
     if isSecret(equippable) or not equippable then return end
@@ -150,10 +167,8 @@ local function itemTooltip(tooltip, data)
     if not addon.IsPrimaryTooltip(tooltip, data) then return end
     local db = addon.db
     if not db.itemCounts then return end
-    local _, link = tooltip:GetItem()
-    if isSecret(link) or not link then return end
     local id = data.id
-    if not db.itemCounts or not current or isSecret(id) or type(id) ~= "number" then return end
+    if not current or isSecret(id) or type(id) ~= "number" then return end
 
     tooltip:AddDoubleLine("Bags", countText(current, "bags", id), 1, 1, 1, 1, 1, 1)
     local bank = current.bank and countText(current, "bank", id, not bankOpen) or "Visit your bank"

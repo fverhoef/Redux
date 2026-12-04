@@ -41,7 +41,7 @@ function addon.AddItemDetails(tooltip, data)
     if not (db.itemID or db.vendorPrice) or not addon.IsPrimaryTooltip(tooltip, data) then return end
     if db.itemID then showID(tooltip, "Item ID", data.id) end
     if not db.vendorPrice or secret(data.id) then return end
-    local _, link = tooltip:GetItem()
+    local link = addon.GetTooltipItem(tooltip, data)
     if secret(link) or not link then return end
     local price, class = select(11, C_Item.GetItemInfo(link))
     if secret(price) or type(price) ~= "number" or price <= 0 then return end

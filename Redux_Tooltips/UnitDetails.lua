@@ -41,6 +41,7 @@ function addon.SkipStandaloneClass(tooltip, line)
     if canaccesstable and not canaccesstable(line) then return end
     local raw, right = line.leftText, line.rightText
     if not text(raw) or secret(right) or text(right) then return end
+    if not tooltip.GetUnit then return end
     local _, unit = tooltip:GetUnit()
     if not identity(unit) then return end
     local player = UnitIsPlayer(unit)
@@ -210,6 +211,7 @@ end
 
 function addon.AddUnitDetails(tooltip, data)
     if not addon.IsPrimaryTooltip(tooltip, data) then return end
+    if not tooltip.GetUnit then return end
     local _, unit = tooltip:GetUnit()
     if not identity(unit) then return end
     local player = UnitIsPlayer(unit)
