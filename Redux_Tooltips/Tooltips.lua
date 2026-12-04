@@ -4,7 +4,7 @@ local defaults = {
     enabled = true, classColor = true, spellIcons = true, guildColor = true, guildRank = true,
     unitHealth = true, unitTarget = true, playerTitles = true, statusTags = true,
     pvpColor = true, deadNames = true, raidMarkers = true, levelDetails = true,
-    spellID = false, itemID = false, vendorPrice = true, spellStats = true, itemLevel = true, itemCounts = true, altCounts = true,
+    spellID = false, itemID = false, spellStats = true, itemLevel = true, itemCounts = true, altCounts = true,
     red = 0, green = 230 / 255, blue = 0, anchor = "ANCHOR_CURSOR", x = 20, y = 20,
 }
 

@@ -171,8 +171,12 @@ local function itemTooltip(tooltip, data)
     if not current or isSecret(id) or type(id) ~= "number" then return end
 
     tooltip:AddDoubleLine("Bags", countText(current, "bags", id), 1, 1, 1, 1, 1, 1)
-    local bank = current.bank and countText(current, "bank", id, not bankOpen) or "Visit your bank"
-    tooltip:AddDoubleLine("Personal bank", bank, 1, 1, 1, 1, 1, 1)
+    local bankCount = current.bank and current.bank[id]
+    if not current.bank then
+        tooltip:AddDoubleLine("Bank", "Visit your bank", 1, 1, 1, 1, 1, 1)
+    elseif bankCount and bankCount > 0 then
+        tooltip:AddDoubleLine("Bank", tostring(bankCount), 1, 1, 1, 1, 1, 1)
+    end
     if not db.altCounts then return end
     local matches = {}
     for guid, record in pairs(db.characters) do
