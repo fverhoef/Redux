@@ -2,7 +2,7 @@ local addonName, addon = ...
 local db
 local defaults = {
     enabled = true, classColor = true, spellIcons = true, guildColor = true, guildRank = true,
-    itemLevel = true, itemCounts = true, altCounts = true,
+    spellStats = false, itemLevel = true, itemCounts = true, altCounts = true,
     red = 0, green = 230 / 255, blue = 0, anchor = "ANCHOR_CURSOR", x = 20, y = 20,
 }
 
@@ -124,6 +124,7 @@ loader:SetScript("OnEvent", function(self, _, name)
     local types = Enum.TooltipDataType
     TooltipDataProcessor.AddTooltipPostCall(types.Unit, unitTooltip)
     TooltipDataProcessor.AddTooltipPostCall(types.Spell, spellTooltip)
+    TooltipDataProcessor.AddTooltipPostCall(types.Spell, addon.AddSpellStats)
     TooltipDataProcessor.AddTooltipPostCall(types.UnitAura, spellTooltip)
     hooksecurefunc("GameTooltip_SetDefaultAnchor", defaultAnchor)
 end)
