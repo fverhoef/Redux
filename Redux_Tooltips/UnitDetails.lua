@@ -181,8 +181,7 @@ local function showHealth(tooltip, unit, player)
         track:SetAllPoints(bar)
         track:SetColorTexture(0.035, 0.035, 0.045, 1)
         local overlay = CreateFrame("Frame", nil, bar, "BackdropTemplate")
-        overlay:SetPoint("TOPLEFT", bar, "TOPLEFT", -3, 3)
-        overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 3, -3)
+        overlay:SetAllPoints(bar)
         health = {bar=bar, track=track, overlay=overlay, label=overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")}
         local font = health.label:GetFont()
         health.label:SetFont(font, 10, "OUTLINE")
@@ -199,9 +198,9 @@ local function showHealth(tooltip, unit, player)
     end
     health.unit = unit
     bar:ClearAllPoints()
-    bar:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", 3, 4)
-    bar:SetPoint("BOTTOMRIGHT", tooltip, "TOPRIGHT", -3, 4)
-    bar:SetHeight(8)
+    bar:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", 0, 1)
+    bar:SetPoint("BOTTOMRIGHT", tooltip, "TOPRIGHT", 0, 1)
+    bar:SetHeight(14)
     local c = unitColor(unit, player)
     if c then bar:SetStatusBarColor(c.r,c.g,c.b) end
     health.track:Show()
