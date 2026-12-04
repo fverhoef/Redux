@@ -1,0 +1,193 @@
+local _, addon = ...
+local secret = issecretvalue or function() return false end
+local function valid(value)
+    return not secret(value) and value ~= nil
+end
+
+local function text(value)
+    return valid(value) and type(value) == "string" and value ~= ""
+end
+
+local function identity(unit)
+    if not text(unit) then return false end
+    if C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret then
+        local hidden = C_Secrets.ShouldUnitIdentityBeSecret(unit)
+        if not valid(hidden) or hidden then return false end
+    end
+    return true
+end
+
+local function unitColor(unit, player)
+    if player then
+        local _, class = UnitClass(unit)
+        return text(class) and RAID_CLASS_COLORS[class]
+    end
+    local reaction = UnitReaction(unit, "player")
+    return valid(reaction) and FACTION_BAR_COLORS[reaction]
+end
+
+local function stripColor(s)
+    return s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+end
+
+local function decorateName(line, unit, player, db)
+    local raw = line:GetText()
+    if not text(raw) then return end
+    local value = raw
+    if player and db.playerTitles and UnitPVPName then
+        local titled, name = UnitPVPName(unit), UnitName(unit)
+        if text(titled) and text(name) and titled ~= name and not value:find(titled, 1, true) then
+            local first, last = value:find(name, 1, true)
+            if first then value = value:sub(1, first - 1) .. titled .. value:sub(last + 1) end
+        end
+    end
+    if db.deadNames then
+        local dead = UnitIsDeadOrGhost(unit)
+        if valid(dead) and dead then
+            value = stripColor(value)
+            line:SetTextColor(0.49, 0.49, 0.49)
+        end
+    end
+    if db.raidMarkers then
+        local index = GetRaidTargetIndex(unit)
+        if valid(index) and index >= 1 and index <= 8 and not value:lower():find("raidtargeting", 1, true) then
+            value = ("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_%d:14|t "):format(index) .. value
+        end
+    end
+    if player and db.statusTags then
+        local afk, dnd = UnitIsAFK(unit), UnitIsDND(unit)
+        local tag, color
+        if valid(afk) and afk then tag, color = AFK or "AFK", "|cffff5555"
+        elseif valid(dnd) and dnd then tag, color = DND or "DND", "|cffffff00" end
+        if tag and not value:find("<" .. tag .. ">", 1, true) then
+            value = value .. " " .. color .. "<" .. tag .. ">|r"
+        end
+    end
+    if value ~= raw then line:SetText(value) end
+end
+
+local function levelText(unit, player)
+    local level = UnitLevel(unit)
+    if not valid(level) or level == 0 then return end
+    local color = level < 0 and {r=1,g=0.1,b=0.1} or GetQuestDifficultyColor(level)
+    local function colored(value, c)
+        return ("|cff%02x%02x%02x%s|r"):format(math.floor(c.r*255+0.5), math.floor(c.g*255+0.5), math.floor(c.b*255+0.5), value)
+    end
+    local parts = {colored(level < 0 and "??" or tostring(level), color)}
+    if player then
+        local sex, race, class = UnitSex(unit), UnitRace(unit), UnitClass(unit)
+        if valid(sex) then parts[#parts+1] = sex == 2 and MALE or sex == 3 and FEMALE or nil end
+        if text(race) then parts[#parts+1] = race end
+        if text(class) then
+            local c = addon.db.classColor and unitColor(unit, true)
+            parts[#parts+1] = c and colored(class, c) or class
+        end
+    else
+        local kind = UnitCreatureType(unit)
+        if text(kind) then parts[#parts+1] = kind end
+    end
+    return table.concat(parts, " ")
+end
+
+local function addTarget(tooltip, unit)
+    local target = unit .. "target"
+    if not identity(target) then return end
+    local exists = UnitExists(target)
+    if not valid(exists) or not exists then return end
+    local you = UnitIsUnit(target, "player")
+    local name = UnitName(target)
+    if not text(name) or not valid(you) then return end
+    local player = UnitIsPlayer(target)
+    local c = valid(player) and unitColor(target, player)
+    if you then
+        tooltip:AddDoubleLine(TARGET or "Target", "<" .. (YOU or "You") .. ">", 1, 0.5, 0.5, 1, 0.2, 0.2)
+    else
+        tooltip:AddDoubleLine(TARGET or "Target", name, 1, 0.5, 0.5, c and c.r or 1, c and c.g or 1, c and c.b or 1)
+    end
+end
+
+-- Decorate the game's own bar, retaining its native health updates.
+local health
+function addon.RestoreHealth()
+    if not health or not health.unit then return end
+    local bar = health.bar
+    health.unit = nil
+    health.label:Hide()
+    bar:ClearAllPoints()
+    for _, point in ipairs(health.points) do bar:SetPoint(unpack(point)) end
+    bar:SetHeight(health.height)
+    bar:SetStatusBarColor(unpack(health.color))
+end
+
+local function refreshHealth()
+    if not health.unit then return end
+    local unit = health.unit
+    local value, maximum = health.bar:GetValue(), select(2, health.bar:GetMinMaxValues())
+    if not valid(value) or not valid(maximum) or maximum <= 0 then health.label:SetText(""); return end
+    local dead = UnitIsDeadOrGhost(unit)
+    if valid(dead) and dead then health.label:SetText(DEAD or "Dead")
+    elseif maximum == 1 then health.label:SetFormattedText("%d%%", math.floor(value*100+0.5))
+    else health.label:SetFormattedText("%s / %s", (BreakUpLargeNumbers or tostring)(value), (BreakUpLargeNumbers or tostring)(maximum)) end
+end
+
+local function showHealth(tooltip, unit, player)
+    if tooltip ~= GameTooltip or not GameTooltipStatusBar then return end
+    local bar = GameTooltipStatusBar
+    if not health then
+        health = {bar=bar, label=bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")}
+        health.label:SetPoint("CENTER")
+        bar:HookScript("OnValueChanged", refreshHealth)
+        tooltip:HookScript("OnHide", addon.RestoreHealth)
+        tooltip:HookScript("OnTooltipCleared", addon.RestoreHealth)
+    end
+    if not health.unit then
+        health.points = {}
+        for i = 1, bar:GetNumPoints() do health.points[i] = {bar:GetPoint(i)} end
+        health.height, health.color = bar:GetHeight(), {bar:GetStatusBarColor()}
+    end
+    health.unit = unit
+    bar:ClearAllPoints()
+    bar:SetPoint("BOTTOMLEFT", tooltip, "TOPLEFT", 3, 2)
+    bar:SetPoint("BOTTOMRIGHT", tooltip, "TOPRIGHT", -3, 2)
+    bar:SetHeight(12)
+    local c = unitColor(unit, player)
+    if c then bar:SetStatusBarColor(c.r,c.g,c.b) end
+    health.label:Show()
+    refreshHealth()
+end
+
+function addon.AddUnitDetails(tooltip, data)
+    if not addon.IsPrimaryTooltip(tooltip, data) then return end
+    local _, unit = tooltip:GetUnit()
+    if not identity(unit) then return end
+    local player = UnitIsPlayer(unit)
+    if secret(player) then return end
+    local db, prefix = addon.db, tooltip:GetName() .. "TextLeft"
+    local title = _G[prefix .. 1]
+    if title then decorateName(title, unit, player, db) end
+    local hasTarget, hasLevel = false, false
+    for i = 2, tooltip:NumLines() do
+        local line = _G[prefix .. i]
+        local raw = line and line:GetText()
+        if text(raw) then
+            local value = stripColor(raw)
+            if value == (TARGET or "Target") then hasTarget = true end
+            if db.pvpColor and (value == (PVP or "PvP") or value == PVP_ENABLED) then line:SetTextColor(0.86,0.47,0.12) end
+            local lineData = data.lines and data.lines[i]
+            local kind = lineData and lineData.type
+            local levelKind = Enum.TooltipDataLineType and Enum.TooltipDataLineType.UnitLevel
+            if db.levelDetails and not hasLevel and ((levelKind and valid(kind) and kind == levelKind)
+                or value:find((LEVEL or "Level") .. " ", 1, true) == 1) then
+                local replacement = levelText(unit, player)
+                if replacement then line:SetText(replacement); line:SetTextColor(1,1,1) end
+                hasLevel = true
+            end
+        end
+    end
+    if db.levelDetails and not hasLevel then
+        local replacement = levelText(unit, player)
+        if replacement then tooltip:AddLine(replacement,1,1,1) end
+    end
+    if db.unitTarget and not hasTarget then addTarget(tooltip, unit) end
+    if db.unitHealth then showHealth(tooltip, unit, player) end
+end

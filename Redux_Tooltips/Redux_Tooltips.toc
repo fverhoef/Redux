@@ -6,5 +6,7 @@
 
 Inventory.lua
 SpellStats.lua
+UnitDetails.lua
+ItemDetails.lua
 Tooltips.lua
 Settings.lua

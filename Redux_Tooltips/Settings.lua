@@ -2,8 +2,16 @@ local _, addon = ...
 local panel = CreateFrame("Frame")
 Redux:RegisterModule("Tooltips", "Tooltips", panel)
 
+local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+scroll:SetPoint("TOPLEFT", 0, -4)
+scroll:SetPoint("BOTTOMRIGHT", -30, 8)
+local content = CreateFrame("Frame", nil, scroll)
+content:SetSize(420, 820)
+scroll:SetScrollChild(content)
+scroll:SetScript("OnSizeChanged", function(_, width) content:SetWidth(width) end)
+
 local function label(text, x, y, font)
-    local region = panel:CreateFontString(nil, "ARTWORK", font or "GameFontNormal")
+    local region = content:CreateFontString(nil, "ARTWORK", font or "GameFontNormal")
     region:SetPoint("TOPLEFT", x, y)
     region:SetText(text)
 end
@@ -11,13 +19,14 @@ label("Redux: Tooltips", 16, -16, "GameFontNormalLarge")
 
 local checks = {}
 local function checkbox(key, text, y)
-    local button = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    local button = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
     checks[key] = button
     button:SetPoint("TOPLEFT", 16, y)
     button.Text:SetText(text)
     button:SetScript("OnClick", function(self)
         addon.db[key] = self:GetChecked() == true
         if key == "enabled" or key == "itemCounts" then addon.UpdateTracking() end
+        if (key == "unitHealth" or key == "enabled") and not addon.db[key] then addon.RestoreHealth() end
         panel:Refresh()
     end)
 end
@@ -28,12 +37,24 @@ checkbox("spellStats", "Show spell DPS and damage per mana", -142)
 checkbox("guildColor", "Color guild names", -172)
 checkbox("guildRank", "Show guild rank", -202)
 
-checkbox("itemLevel", "Show item level", -382)
+checkbox("itemLevel", "Show item level beneath equipment names", -382)
 checkbox("itemCounts", "Show bag and personal bank counts", -414)
 checkbox("altCounts", "Include recorded characters", -446)
 
+checkbox("vendorPrice", "Show vendor sell price for the stack", -478)
+checkbox("itemID", "Show item IDs", -508)
+checkbox("spellID", "Show spell and aura IDs", -538)
+checkbox("unitHealth", "Show unit health above the tooltip", -568)
+checkbox("unitTarget", "Show the unit's target", -598)
+checkbox("playerTitles", "Show player titles", -628)
+checkbox("statusTags", "Show AFK and DND tags", -658)
+checkbox("pvpColor", "Color the PvP line", -688)
+checkbox("deadNames", "Grey out dead units' names", -718)
+checkbox("raidMarkers", "Show raid target markers", -748)
+checkbox("levelDetails", "Show difficulty-colored level and unit details", -778)
+
 local function button(text, x, y, width)
-    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local b = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
     b:SetPoint("TOPLEFT", x, y)
     b:SetSize(width, 24)
     b:SetText(text)
@@ -75,7 +96,7 @@ end)
 
 local function offset(key, text, x)
     label(text, x, -311)
-    local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    local box = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
     box:SetPoint("TOPLEFT", x + 6, -332)
     box:SetSize(84, 24)
     box:SetAutoFocus(false)

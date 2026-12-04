@@ -94,20 +94,49 @@ events:SetScript("OnEvent", function(_, event)
     snapshot()
 end)
 
-local function itemLevel(tooltip, data, link)
+-- Insert during line rendering so Blizzard retains ownership of sockets, prices,
+-- right-hand columns, and the line indices used by other tooltip extensions.
+local movedLevel = setmetatable({}, {__mode = "k"})
+
+local function afterItemTitle(tooltip, line)
+    if not addon.db.itemLevel or not addon.db.enabled or tooltip:IsForbidden() or tooltip:NumLines() ~= 1 then return end
+    movedLevel[tooltip] = nil
+    local info = tooltip:GetProcessingTooltipInfo()
+    if not info or info ~= tooltip:GetPrimaryTooltipInfo() then return end
+    local data = info.tooltipData
+    if not data or not addon.IsPrimaryTooltip(tooltip, data) or isSecret(data.type)
+        or data.type ~= Enum.TooltipDataType.Item or not data.lines or data.lines[1] ~= line then return end
+    local _, link = tooltip:GetItem()
+    if isSecret(link) or not link then return end
+    local equippable = C_Item.IsEquippableItem(link)
+    if isSecret(equippable) or not equippable then return end
     local level = C_Item.GetDetailedItemLevelInfo(link)
     if isSecret(level) or not level or level < 1 then return end
+
     local label = ITEM_LEVEL:format(level)
-    local prefix = tooltip:GetName() .. "TextLeft"
-    for index = 2, tooltip:NumLines() do
-        local line = _G[prefix .. index]
-        local text = line and line:GetText()
-        local lineData = data.lines and data.lines[index]
-        local kind = lineData and lineData.type
-        if Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemLevel and not isSecret(kind) and kind == Enum.TooltipDataLineType.ItemLevel then return end
-        if not isSecret(text) and text and text:find(label, 1, true) then return end
+    local levelType = Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemLevel
+    for i = 2, #data.lines do
+        local row = data.lines[i]
+        if not canaccesstable or canaccesstable(row) then
+            local raw, kind = row.leftText, row.type
+            if not isSecret(raw) and type(raw) == "string" then
+                local plain = raw:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                if (levelType and not isSecret(kind) and kind == levelType) or plain == label then
+                    label = raw
+                    movedLevel[tooltip] = row
+                    break
+                end
+            end
+        end
     end
     tooltip:AddLine(label, 1, 0.82, 0)
+end
+
+local function skipMovedLevel(tooltip, line)
+    if movedLevel[tooltip] == line then
+        movedLevel[tooltip] = nil
+        return true
+    end
 end
 
 local function countText(record, key, id, dated)
@@ -120,10 +149,9 @@ end
 local function itemTooltip(tooltip, data)
     if not addon.IsPrimaryTooltip(tooltip, data) then return end
     local db = addon.db
-    if not (db.itemLevel or db.itemCounts) then return end
+    if not db.itemCounts then return end
     local _, link = tooltip:GetItem()
     if isSecret(link) or not link then return end
-    if db.itemLevel then itemLevel(tooltip, data, link) end
     local id = data.id
     if not db.itemCounts or not current or isSecret(id) or type(id) ~= "number" then return end
 
@@ -147,5 +175,7 @@ end
 function addon.InitializeInventory()
     if type(addon.db.characters) ~= "table" then addon.db.characters = {} end
     addon.UpdateTracking()
+    TooltipDataProcessor.AddLinePostCall(TooltipDataProcessor.AllTypes, afterItemTitle)
+    TooltipDataProcessor.AddLinePreCall(TooltipDataProcessor.AllTypes, skipMovedLevel)
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, itemTooltip)
 end
