@@ -7,4 +7,5 @@
 ActionButtons.lua
 CastBar.lua
 UnitText.lua
+NameplateComboPoints.lua
 Settings.lua

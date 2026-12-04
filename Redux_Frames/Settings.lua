@@ -5,7 +5,7 @@ local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplat
 scroll:SetPoint("TOPLEFT", 0, -4)
 scroll:SetPoint("BOTTOMRIGHT", -30, 8)
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(420, 565)
+content:SetSize(420, 635)
 scroll:SetScrollChild(content)
 scroll:SetScript("OnSizeChanged", function(_, width) content:SetWidth(width) end)
 
@@ -16,12 +16,17 @@ local function label(text, x, y, font)
     region:SetText(text)
 end
 
-local function checkbox(key, title, help, y, apply)
+local function checkButton(title, help, y)
     local button = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
     button:SetPoint("TOPLEFT", 16, y)
     button.Text:SetText(title)
     button:SetHitRectInsets(0, -button.Text:GetStringWidth(), 0, 0)
     Redux:SetOptionTooltip(button, title, help)
+    return button
+end
+
+local function checkbox(key, title, help, y, apply)
+    local button = checkButton(title, help, y)
     defaults[key] = true
     table.insert(refreshers, function() button:SetChecked(addon.db[key]) end)
     button:SetScript("OnClick", function(self)
@@ -67,7 +72,7 @@ local function selectOption(key, title, help, choices, y, apply, defaultValue)
 end
 
 local function colorPicker(key, title, help, x, width)
-    local control = button(title, help, x, -451, width)
+    local control = button(title, help, x, -513, width)
     local swatch = control:CreateTexture(nil, "OVERLAY")
     swatch:SetSize(14,14)
     swatch:SetPoint("LEFT", control, "RIGHT", 4, 0)
@@ -96,25 +101,40 @@ label("Redux: Frames", 16, -16, "GameFontNormalLarge")
 label("Action buttons", 16, -53)
 checkbox("rangeColor", "Color out-of-range buttons red", "Tint the full button when its action is out of range.", -71, addon.UpdateRangeColor)
 label("Unit frames", 16, -119)
-label("Nameplates", 16, -224)
+label("Nameplates", 16, -255)
 local function textField(key, title, scope, y)
     selectOption(key, title, "Always show the selected " .. title:lower() .. " format on " .. scope ..
         ". Game default follows Blizzard's text and mouseover settings.", addon.textChoices, y, addon.RefreshUnits)
 end
 textField("unitHealth", "Health text", "unit frames", -141)
 textField("unitPower", "Power text", "unit frames", -172)
-textField("plateHealth", "Health text", "nameplates", -246)
-textField("platePower", "Power text", "nameplates, beside health when there is no visible power bar", -277)
-selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -308, addon.RefreshUnits, "CovenantSanctum-Renown-Arrow")
-label("Player cast bar", 16, -354)
-checkbox("castPushback", "Show total pushback on the cast timer", "Show seconds added to a cast or lost from a channel beside the countdown. Enable the player cast timer in Edit Mode.", -373, addon.UpdatePushback)
+local threat = checkButton("Show numeric threat on the target frame",
+    "Show Blizzard's threat percentage when your target has threat data.", -200)
+local function refreshThreat()
+    threat:SetChecked(C_CVar.GetCVarBool("threatShowNumeric"))
+end
+table.insert(refreshers, refreshThreat)
+threat:SetScript("OnClick", function(self)
+    C_CVar.SetCVar("threatShowNumeric", self:GetChecked() and "1" or "0")
+    refreshThreat()
+    if not InCombatLockdown() and TargetFrame and TargetFrame.threatIndicator then
+        UnitFrame_UpdateThreatIndicator(TargetFrame.threatIndicator, TargetFrame.threatNumericIndicator, TargetFrame.feedbackUnit)
+    end
+end)
+textField("plateHealth", "Health text", "nameplates", -277)
+textField("platePower", "Power text", "nameplates, beside health when there is no visible power bar", -308)
+selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -339, addon.RefreshUnits, "CovenantSanctum-Renown-Arrow")
+selectOption("comboPosition", "Combo points", "Show your rogue or cat-form combo points above or below the enemy nameplate that holds them.",
+    {{"off", "Off"}, {"above", "Above nameplate"}, {"below", "Below nameplate"}}, -370, addon.UpdateComboPoints)
+label("Player cast bar", 16, -416)
+checkbox("castPushback", "Show total pushback on the cast timer", "Show seconds added to a cast or lost from a channel beside the countdown. Enable the player cast timer in Edit Mode.", -435, addon.UpdatePushback)
 local sizes = {{"default", "Game default"}}
 for i=8,32 do table.insert(sizes, {i, tostring(i)}) end
-selectOption("timerSize", "Timer font size", "Choose the size of the countdown and pushback text.", sizes, -415, addon.UpdateTimerStyle)
+selectOption("timerSize", "Timer font size", "Choose the size of the countdown and pushback text.", sizes, -477, addon.UpdateTimerStyle)
 colorPicker("timerColor", "Countdown color", "Choose the color of the normal cast countdown.", 20, 130)
 colorPicker("pushbackColor", "Pushback color", "Choose the color of the cumulative pushback in parentheses.", 180, 126)
 
-local reset = button("Reset timer appearance", "Restore the original timer font size and countdown color, and the default red pushback color.", 20, -491, 195)
+local reset = button("Reset timer appearance", "Restore the original timer font size and countdown color, and the default red pushback color.", 20, -553, 195)
 reset:SetScript("OnClick", function()
     addon.db.timerColor, addon.db.pushbackColor, addon.db.timerSize = nil, nil, "default"
     addon.UpdateTimerStyle()
@@ -139,4 +159,5 @@ loader:SetScript("OnEvent", function(self, _, name)
     addon.InitializeRangeColor()
     addon.InitializePushback()
     addon.InitializeUnits()
+    addon.UpdateComboPoints()
 end)
