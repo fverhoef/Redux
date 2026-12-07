@@ -6,7 +6,7 @@ local secret = issecretvalue or function() return false end
 local frameScale = getmetatable(UIParent).__index.SetScale
 -- One divider cut from Retail's XP bar frame: a silver line with a soft shadow, sized like Forever's dividers.
 local DIVIDER, SEGMENTS = {"Interface/HUD/UIExperienceBar2x", 108 / 2048, 117 / 2048, 205 / 256, 223 / 256}, 10
-local overlays, fitted, pending = {}, {}, false
+local overlays, fitted, slices, pending = {}, {}, {}, false
 
 local function containers()
     return StatusTrackingBarManager and StatusTrackingBarManager.barContainers or {}
@@ -69,11 +69,53 @@ local function fadeDividers(container)
     end
 end
 
+-- Forever's frame art is drawn for its full-width bar, so a narrow bar squeezes its bevelled ends into ovals.
+-- Three slices of the same art keep each end square to the bar's height and stretch only the straight middle.
+local function sliceFrame(container, on)
+    local art, parts = container.BarFrameTexture, slices[container]
+    local atlas = on and art and art:GetAtlas()
+    local info = atlas and C_Texture.GetAtlasInfo(atlas)
+    local width, height = art and art:GetWidth(), art and art:GetHeight()
+    local squeezed = info and not info.tilesHorizontally and info.width > 0 and info.height > 0
+        and not secret(width) and not secret(height) and width > 2 * height and width < info.width * 0.85
+    if not squeezed then
+        if parts then
+            art:SetAlpha(1)
+            for _, part in ipairs(parts) do part:Hide() end
+        end
+        return
+    end
+    if not parts then
+        parts = {}
+        for i = 1, 3 do parts[i] = container:CreateTexture(nil, "OVERLAY") end
+        slices[container] = parts
+    end
+    local left, right = info.leftTexCoord, info.rightTexCoord
+    local cap = (right - left) * info.height / info.width
+    local cuts = {left, left + cap, right - cap, right}
+    for i, part in ipairs(parts) do
+        part:SetTexture(info.file or info.filename)
+        part:SetTexCoord(cuts[i], cuts[i + 1], info.topTexCoord, info.bottomTexCoord)
+        part:ClearAllPoints()
+        part:Show()
+    end
+    parts[1]:SetPoint("TOPLEFT", art)
+    parts[1]:SetPoint("BOTTOMLEFT", art)
+    parts[1]:SetWidth(height)
+    parts[3]:SetPoint("TOPRIGHT", art)
+    parts[3]:SetPoint("BOTTOMRIGHT", art)
+    parts[3]:SetWidth(height)
+    parts[2]:SetPoint("TOPLEFT", parts[1], "TOPRIGHT")
+    parts[2]:SetPoint("BOTTOMRIGHT", parts[3], "BOTTOMLEFT")
+    art:SetAlpha(0)
+end
+
 function addon.UpdateStatusBars()
     pending = false
     local target = addon.db.retailBars and borderWidth()
     for _, container in ipairs(containers()) do
         fit(container, target)
+        sliceFrame(container, addon.db.retailBars)
         fadeDividers(container)
         if addon.db.retailDividers then
             overlay(container):Show()
