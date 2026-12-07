@@ -1,15 +1,29 @@
 local _, addon = ...
--- Fits the XP and reputation bars to the main action bar's border and trades Forever's 20 segments for Retail's 10.
+-- Fits the XP and reputation bars to the main action bar's border, frames them in bronze or Retail's silver, and
+-- trades Forever's 20 segments for Retail's 10.
 -- Only C-side calls on Blizzard frames and frames of our own: no Blizzard table writes, no Blizzard methods run.
 local secret = issecretvalue or function() return false end
 -- Edit Mode swaps each system's SetScale for a Lua method that re-anchors the frame; this is the frame's own.
 local frameScale = getmetatable(UIParent).__index.SetScale
 -- One divider cut from Retail's XP bar frame: a silver line with a soft shadow, sized like Forever's dividers.
 local DIVIDER, SEGMENTS = {"Interface/HUD/UIExperienceBar2x", 108 / 2048, 117 / 2048, 205 / 256, 223 / 256}, 10
-local overlays, fitted, slices, pending = {}, {}, {}, false
+-- The main action bar's frame, bronze in Forever, 110 art pixels square. Drawn at three quarters of the main bar's
+-- size, as the bar is a third as tall as its buttons: an art pixel is PX units, where -2x art has half a unit.
+-- In art pixels: the corners' size (left, top, right, bottom), a strip clear of the edges' cracks for stretching,
+-- and the band's inner edge.
+local BORDER, ART, PX, CORNER, STRIP, BAND = "UI-HUD-ActionBar-Frame", 110, 0.375, {16, 20, 16, 20}, {45, 65}, 10
+-- Units from the bronze frame's outer edge to the bar, leaving half a unit of the frame's dark lining inside the band.
+local EDGE = BAND * PX + 0.5
+local overlays, fitted, slices, borders, pending = {}, {}, {}, {}, false
 
 local function containers()
     return StatusTrackingBarManager and StatusTrackingBarManager.barContainers or {}
+end
+
+-- Every bar in a container shares one size and position.
+local function barOf(container)
+    local bar = container.bars and container.bars[1]
+    return bar and bar.StatusBar or container
 end
 
 -- Width of the main bar's border art in UIParent units, or nil when it isn't drawn.
@@ -22,10 +36,12 @@ local function borderWidth()
 end
 
 -- Scaling keeps Blizzard's own sizing, dividers and ticks intact. Only a bar already close to the border's width
--- is fitted, such as Edit Mode's narrowest bar under the main bar.
-local function fit(container, target)
-    local width, scale = container:GetWidth(), 1
+-- is fitted, such as Edit Mode's narrowest bar under the main bar. The bronze frame's outer edges line up with the
+-- main bar's border instead of the container's.
+local function fit(container, target, bronze)
+    local width, scale = (bronze and barOf(container) or container):GetWidth(), 1
     if target and not secret(width) and width > 0 then
+        if bronze then width = width + 2 * EDGE end
         local ratio = target * UIParent:GetEffectiveScale() / (width * container:GetParent():GetEffectiveScale())
         if ratio > 0.85 and ratio < 1.15 then scale = ratio end
     end
@@ -71,10 +87,9 @@ end
 
 -- Forever's frame and background art are drawn for its full-width bar, so a narrow bar squeezes their bevelled
 -- ends into ovals. Three slices of the same art keep each end square to its height and stretch only the middle.
--- The original is hidden rather than faded: its squeezed ends showed through as dark corners. No Blizzard code
--- shows or hides these textures.
-local function slice(region, on)
-    if not region then return end
+-- Returns true when the slices stand in for the region, which the caller then hides: fading it left its squeezed
+-- ends showing as dark corners. Square ends repeat the art's flat middle instead.
+local function slice(region, on, square)
     local parts = slices[region]
     local atlas = on and region:GetAtlas()
     local info = atlas and C_Texture.GetAtlasInfo(atlas)
@@ -82,11 +97,8 @@ local function slice(region, on)
     local squeezed = info and not info.tilesHorizontally and info.width > 0 and info.height > 0
         and not secret(width) and not secret(height) and width > 2 * height and width < info.width * 0.85
     if not squeezed then
-        if parts then
-            region:Show()
-            for _, part in ipairs(parts) do part:Hide() end
-        end
-        return
+        for _, part in ipairs(parts or {}) do part:Hide() end
+        return false
     end
     if not parts then
         local layer, sublevel = region:GetDrawLayer()
@@ -96,7 +108,7 @@ local function slice(region, on)
     end
     local left, right = info.leftTexCoord, info.rightTexCoord
     local cap = (right - left) * info.height / info.width
-    local cuts = {left, left + cap, right - cap, right}
+    local cuts = square and {left + cap, left + 2 * cap, right - 2 * cap, right - cap} or {left, left + cap, right - cap, right}
     for i, part in ipairs(parts) do
         part:SetTexture(info.file or info.filename)
         part:SetTexCoord(cuts[i], cuts[i + 1], info.topTexCoord, info.bottomTexCoord)
@@ -112,17 +124,57 @@ local function slice(region, on)
     parts[3]:SetWidth(height)
     parts[2]:SetPoint("TOPLEFT", parts[1], "TOPRIGHT")
     parts[2]:SetPoint("BOTTOMRIGHT", parts[3], "BOTTOMLEFT")
-    region:Hide()
+    return true
 end
 
+-- The main bar's frame around the bar, behind it, cut into nine pieces sized here: on a bar this thin the client's
+-- own slicing of the atlas left the band thin and far from the bar. Stacked bars share the band between them.
+local function frameBorder(container, on)
+    local pieces, info = borders[container], on and C_Texture.GetAtlasInfo(BORDER)
+    if info and not pieces then
+        pieces = {}
+        for i = 1, 9 do pieces[i] = container:CreateTexture(nil, "BACKGROUND") end
+        borders[container] = pieces
+    end
+    if not pieces then return end
+    for _, piece in ipairs(pieces) do piece:SetShown(info ~= nil) end
+    if not info then return end
+    local left, top, right, bottom = unpack(CORNER)
+    local function u(px) return info.leftTexCoord + (info.rightTexCoord - info.leftTexCoord) * px / ART end
+    local function v(px) return info.topTexCoord + (info.bottomTexCoord - info.topTexCoord) * px / ART end
+    local cols, rows = {{0, left}, STRIP, {ART - right, ART}}, {{0, top}, STRIP, {ART - bottom, ART}}
+    -- Each piece's edges, as a side of the bar and an offset from it.
+    local xs = {{"LEFT", -EDGE}, {"LEFT", left * PX - EDGE}, {"RIGHT", EDGE - right * PX}, {"RIGHT", EDGE}}
+    local ys = {{"TOP", EDGE}, {"TOP", EDGE - top * PX}, {"BOTTOM", bottom * PX - EDGE}, {"BOTTOM", -EDGE}}
+    local bar = barOf(container)
+    for row = 1, 3 do
+        for col = 1, 3 do
+            local piece, x0, x1, y0, y1 = pieces[row * 3 + col - 3], xs[col], xs[col + 1], ys[row], ys[row + 1]
+            piece:SetTexture(info.file or info.filename)
+            piece:SetTexCoord(u(cols[col][1]), u(cols[col][2]), v(rows[row][1]), v(rows[row][2]))
+            piece:ClearAllPoints()
+            piece:SetPoint("TOPLEFT", bar, y0[1] .. x0[1], x0[2], y0[2])
+            piece:SetPoint("BOTTOMRIGHT", bar, y1[1] .. x1[1], x1[2], y1[2])
+        end
+    end
+end
+
+-- No Blizzard code shows or hides the frame and background art.
 function addon.UpdateStatusBars()
     pending = false
-    local target = addon.db.retailBars and borderWidth()
+    local db = addon.db
+    local target, bronze = db.retailBars and borderWidth(), db.xpBorder == "bronze"
     for _, container in ipairs(containers()) do
-        fit(container, target)
-        slice(container.BarFrameTexture, addon.db.retailBars)
+        fit(container, target, bronze)
+        local art = container.BarFrameTexture
+        if art then
+            local sliced = slice(art, db.retailBars and not bronze)
+            art:SetShown(not (sliced or bronze))
+        end
+        frameBorder(container, bronze)
         for _, bar in pairs(container.bars or {}) do
-            slice(bar.StatusBar and bar.StatusBar.Background, addon.db.retailBars)
+            local background = bar.StatusBar and bar.StatusBar.Background
+            if background then background:SetShown(not slice(background, db.retailBars, bronze)) end
         end
         fadeDividers(container)
         if addon.db.retailDividers then

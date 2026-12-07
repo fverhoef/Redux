@@ -5,7 +5,7 @@ local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplat
 scroll:SetPoint("TOPLEFT", 0, -4)
 scroll:SetPoint("BOTTOMRIGHT", -30, 8)
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(420, 763)
+content:SetSize(420, 791)
 scroll:SetScrollChild(content)
 scroll:SetScript("OnSizeChanged", function(_, width) content:SetWidth(width) end)
 
@@ -73,7 +73,7 @@ local function selectOption(key, title, help, choices, y, apply, defaultValue)
 end
 
 local function colorPicker(key, title, help, x, width)
-    local control = button(title, help, x, -641, width)
+    local control = button(title, help, x, -669, width)
     local swatch = control:CreateTexture(nil, "OVERLAY")
     swatch:SetSize(14,14)
     swatch:SetPoint("LEFT", control, "RIGHT", 4, 0)
@@ -125,16 +125,19 @@ selectOption("endCaps", "Bar end caps", "Choose the art beside the main action b
     -167, addon.UpdateBarStyle)
 checkbox("retailDividers", "Retail XP bar dividers", "Split the experience and reputation bars into Retail's 10 segments, " ..
     "drawn with Retail's divider art, instead of Forever's 20.", -195, addon.UpdateStatusBars)
-label("Unit frames", 16, -247)
-label("Nameplates", 16, -383)
+selectOption("xpBorder", "XP bar border", "Frame the experience and reputation bars in the main action bar's " ..
+    "bronze border, or in the silver frame they have in Retail.", {{"bronze", "Bronze"}, {"retail", "Retail"}},
+    -223, addon.UpdateStatusBars)
+label("Unit frames", 16, -275)
+label("Nameplates", 16, -411)
 local function textField(key, title, scope, y)
     selectOption(key, title, "Always show the selected " .. title:lower() .. " format on " .. scope ..
         ". Game default follows Blizzard's text and mouseover settings.", addon.textChoices, y, addon.RefreshUnits)
 end
-textField("unitHealth", "Health text", "unit frames", -269)
-textField("unitPower", "Power text", "unit frames", -300)
+textField("unitHealth", "Health text", "unit frames", -297)
+textField("unitPower", "Power text", "unit frames", -328)
 local threat = checkButton("Show numeric threat on the target frame",
-    "Show Blizzard's threat percentage when your target has threat data.", -328)
+    "Show Blizzard's threat percentage when your target has threat data.", -356)
 local function refreshThreat()
     threat:SetChecked(C_CVar.GetCVarBool("threatShowNumeric"))
 end
@@ -146,20 +149,20 @@ threat:SetScript("OnClick", function(self)
         UnitFrame_UpdateThreatIndicator(TargetFrame.threatIndicator, TargetFrame.threatNumericIndicator, TargetFrame.feedbackUnit)
     end
 end)
-textField("plateHealth", "Health text", "nameplates", -405)
-textField("platePower", "Power text", "nameplates, beside health when there is no visible power bar", -436)
-selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -467, addon.RefreshUnits, "CovenantSanctum-Renown-Arrow")
+textField("plateHealth", "Health text", "nameplates", -433)
+textField("platePower", "Power text", "nameplates, beside health when there is no visible power bar", -464)
+selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -495, addon.RefreshUnits, "CovenantSanctum-Renown-Arrow")
 selectOption("comboPosition", "Combo points", "Show your rogue or cat-form combo points above or below the enemy nameplate that holds them.",
-    {{"off", "Off"}, {"above", "Above nameplate"}, {"below", "Below nameplate"}}, -498, addon.UpdateComboPoints)
-label("Player cast bar", 16, -544)
-checkbox("castPushback", "Show total pushback on the cast timer", "Show seconds added to a cast or lost from a channel beside the countdown. Enable the player cast timer in Edit Mode.", -563, addon.UpdatePushback)
+    {{"off", "Off"}, {"above", "Above nameplate"}, {"below", "Below nameplate"}}, -526, addon.UpdateComboPoints)
+label("Player cast bar", 16, -572)
+checkbox("castPushback", "Show total pushback on the cast timer", "Show seconds added to a cast or lost from a channel beside the countdown. Enable the player cast timer in Edit Mode.", -591, addon.UpdatePushback)
 local sizes = {{"default", "Game default"}}
 for i=8,32 do table.insert(sizes, {i, tostring(i)}) end
-selectOption("timerSize", "Timer font size", "Choose the size of the countdown and pushback text.", sizes, -605, addon.UpdateTimerStyle)
+selectOption("timerSize", "Timer font size", "Choose the size of the countdown and pushback text.", sizes, -633, addon.UpdateTimerStyle)
 colorPicker("timerColor", "Countdown color", "Choose the color of the normal cast countdown.", 20, 130)
 colorPicker("pushbackColor", "Pushback color", "Choose the color of the cumulative pushback in parentheses.", 180, 126)
 
-local reset = button("Reset timer appearance", "Restore the original timer font size and countdown color, and the default red pushback color.", 20, -681, 195)
+local reset = button("Reset timer appearance", "Restore the original timer font size and countdown color, and the default red pushback color.", 20, -709, 195)
 reset:SetScript("OnClick", function()
     addon.db.timerColor, addon.db.pushbackColor, addon.db.timerSize = nil, nil, "default"
     addon.UpdateTimerStyle()
