@@ -69,26 +69,28 @@ local function fadeDividers(container)
     end
 end
 
--- Forever's frame art is drawn for its full-width bar, so a narrow bar squeezes its bevelled ends into ovals.
--- Three slices of the same art keep each end square to the bar's height and stretch only the straight middle.
-local function sliceFrame(container, on)
-    local art, parts = container.BarFrameTexture, slices[container]
-    local atlas = on and art and art:GetAtlas()
+-- Forever's frame and background art are drawn for its full-width bar, so a narrow bar squeezes their bevelled
+-- ends into ovals. Three slices of the same art keep each end square to its height and stretch only the middle.
+local function slice(region, on)
+    if not region then return end
+    local parts = slices[region]
+    local atlas = on and region:GetAtlas()
     local info = atlas and C_Texture.GetAtlasInfo(atlas)
-    local width, height = art and art:GetWidth(), art and art:GetHeight()
+    local width, height = region:GetWidth(), region:GetHeight()
     local squeezed = info and not info.tilesHorizontally and info.width > 0 and info.height > 0
         and not secret(width) and not secret(height) and width > 2 * height and width < info.width * 0.85
     if not squeezed then
         if parts then
-            art:SetAlpha(1)
+            region:SetAlpha(1)
             for _, part in ipairs(parts) do part:Hide() end
         end
         return
     end
     if not parts then
+        local layer, sublevel = region:GetDrawLayer()
         parts = {}
-        for i = 1, 3 do parts[i] = container:CreateTexture(nil, "OVERLAY") end
-        slices[container] = parts
+        for i = 1, 3 do parts[i] = region:GetParent():CreateTexture(nil, layer, nil, sublevel) end
+        slices[region] = parts
     end
     local left, right = info.leftTexCoord, info.rightTexCoord
     local cap = (right - left) * info.height / info.width
@@ -96,18 +98,19 @@ local function sliceFrame(container, on)
     for i, part in ipairs(parts) do
         part:SetTexture(info.file or info.filename)
         part:SetTexCoord(cuts[i], cuts[i + 1], info.topTexCoord, info.bottomTexCoord)
+        part:SetVertexColor(region:GetVertexColor())
         part:ClearAllPoints()
         part:Show()
     end
-    parts[1]:SetPoint("TOPLEFT", art)
-    parts[1]:SetPoint("BOTTOMLEFT", art)
+    parts[1]:SetPoint("TOPLEFT", region)
+    parts[1]:SetPoint("BOTTOMLEFT", region)
     parts[1]:SetWidth(height)
-    parts[3]:SetPoint("TOPRIGHT", art)
-    parts[3]:SetPoint("BOTTOMRIGHT", art)
+    parts[3]:SetPoint("TOPRIGHT", region)
+    parts[3]:SetPoint("BOTTOMRIGHT", region)
     parts[3]:SetWidth(height)
     parts[2]:SetPoint("TOPLEFT", parts[1], "TOPRIGHT")
     parts[2]:SetPoint("BOTTOMRIGHT", parts[3], "BOTTOMLEFT")
-    art:SetAlpha(0)
+    region:SetAlpha(0)
 end
 
 function addon.UpdateStatusBars()
@@ -115,7 +118,10 @@ function addon.UpdateStatusBars()
     local target = addon.db.retailBars and borderWidth()
     for _, container in ipairs(containers()) do
         fit(container, target)
-        sliceFrame(container, addon.db.retailBars)
+        slice(container.BarFrameTexture, addon.db.retailBars)
+        for _, bar in pairs(container.bars or {}) do
+            slice(bar.StatusBar and bar.StatusBar.Background, addon.db.retailBars)
+        end
         fadeDividers(container)
         if addon.db.retailDividers then
             overlay(container):Show()
