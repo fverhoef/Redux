@@ -174,6 +174,58 @@ local function fadeDividers()
     end
 end
 
+-- Retail's collapse arrow ships in Forever, hidden by BagsBar.hideExpandToggle. Showing Blizzard's own button keeps
+-- its click in Blizzard's code: it flips the expandBagBar CVar, and the bag manager reports the state. Folded slots
+-- are faded and tucked behind the backpack rather than hidden, so none of Blizzard's show/hide scripts run from here.
+local FOLDING = {CharacterBag0Slot = true, CharacterBag1Slot = true, CharacterBag2Slot = true, CharacterBag3Slot = true}
+local foldPending = false
+
+local function layoutBags()
+    local toggle, backpack = BagBarExpandToggle, MainMenuBarBackpackButton
+    if not (toggle and backpack and BagsBar.GetBagButtonAnchorPoints) then return end
+    local on = addon.db.retailBars
+    if not on and not toggle:IsShown() then return end
+    if InCombatLockdown() and BagsBar:IsProtected() then foldPending = true; return end
+    foldPending = false
+    local open = not on or MainMenuBarBagManager:ShouldBarExpand()
+    local point, relativePoint, x, y = BagsBar:GetBagButtonAnchorPoints()
+    local anchor = backpack
+    toggle:SetShown(on)
+    if on then
+        local wide = BagsBar:IsHorizontal()
+        toggle:SetSize(wide and 10 or 16, wide and 16 or 10)
+        toggle:ClearAllPoints()
+        toggle:SetPoint(point, backpack, relativePoint)
+        toggle:UpdateOrientation()
+        anchor = toggle
+    end
+    -- The same chain Blizzard's layout builds, with the arrow first and folded slots left out.
+    for _, button in MainMenuBarBagManager:EnumerateBagButtons() do
+        if button ~= backpack and button:IsShown() then
+            local foldable = FOLDING[button:GetName()]
+            local fold = foldable and not open
+            if foldable then
+                button:SetAlpha(fold and 0 or 1)
+                button:EnableMouse(not fold)
+            end
+            button:ClearAllPoints()
+            if fold then
+                button:SetPoint("CENTER", backpack)
+            else
+                button:SetPoint(point, anchor, relativePoint, x, y)
+                anchor = button
+            end
+        end
+    end
+end
+
+local bagEvents = CreateFrame("Frame")
+bagEvents:SetScript("OnEvent", function(_, event)
+    -- Blizzard lays the bar out on VARIABLES_LOADED through a function reference no hook can reach.
+    if event == "VARIABLES_LOADED" then return C_Timer.After(0, layoutBags) end
+    if foldPending then layoutBags() end
+end)
+
 function addon.UpdateBarStyle()
     local on = addon.db.retailBars
     for _, art in ipairs({MicroMenu.BorderArt or false, MicroMenu.BackgroundArt or false, BagsBar.BorderArt or false}) do
@@ -186,6 +238,7 @@ function addon.UpdateBarStyle()
     for _, name in ipairs(BAGS) do
         if _G[name] then styleBag(_G[name]) end
     end
+    layoutBags()
     styleCaps()
     addon.LiftBottomFrames()
 end
@@ -204,5 +257,10 @@ function addon.InitializeBarStyle()
     end
     hooksecurefunc(MainActionBar, "UpdateEndCaps", styleCaps)
     hooksecurefunc(BagsBar, "UpdateDividers", fadeDividers)
+    -- Blizzard re-lays the bar on expand changes through a stored reference to Layout, so hook the manager too.
+    hooksecurefunc(BagsBar, "Layout", layoutBags)
+    hooksecurefunc(MainMenuBarBagManager, "OnExpandBarChanged", layoutBags)
+    bagEvents:RegisterEvent("VARIABLES_LOADED")
+    bagEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
     addon.UpdateBarStyle()
 end

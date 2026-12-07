@@ -117,7 +117,8 @@ apply:SetScript("OnClick", function(self)
     C_Timer.After(4, function() if GetTime() >= armedUntil then self:SetText(applyTitle) end end)
 end)
 checkbox("retailBars", "Retail micro menu and bags", "Draw the micro menu and bags with Retail's art: frameless icons, " ..
-    "your portrait, and round bag slots beside a large backpack. Also keeps the cast bar and other bottom frames above the action bars.",
+    "your portrait, and round bag slots beside a large backpack, with Retail's arrow to fold the bag slots away. " ..
+    "Also keeps the cast bar and other bottom frames above the action bars.",
     -135, addon.UpdateBarStyle, false)
 selectOption("endCaps", "Bar end caps", "Choose the art beside the main action bar. Edit Mode can hide the end caps.",
     {{"default", "Game default"}, {"faction", "Retail, by faction"}, {"Gryphon", "Retail gryphons"}, {"Wyvern", "Retail wyverns"}},
