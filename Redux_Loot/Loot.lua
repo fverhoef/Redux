@@ -527,51 +527,48 @@ end
 -- Window ---------------------------------------------------------------------------------------------
 
 -- The backdrop is plain color textures: a dark body that fades out past the right and bottom edges,
--- with faint lines along the top and left.
+-- with faint lines along the top and left. Every piece is a gradient whose colors carry the final
+-- alpha, because a texture's SetAlpha doesn't dim its gradient (the fades drew darker than the body).
 local backdrop = {}
-local function BackdropTexture(layer)
+-- from/to: strength at the left and right (HORIZONTAL) or bottom and top (VERTICAL) ends.
+local function BackdropTexture(orientation, from, to, white, layer)
     local texture = win:CreateTexture(nil, layer or "BACKGROUND")
-    backdrop[#backdrop + 1] = texture
+    texture:SetColorTexture(1, 1, 1)
+    backdrop[#backdrop + 1] = {texture = texture, orientation = orientation, from = from, to = to, white = white and 1 or 0}
     return texture
 end
-local function FadeRight(texture, from)
-    texture:SetColorTexture(1, 1, 1)
-    texture:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, from), CreateColor(0, 0, 0, 0))
+local function ShadeBackdrop(alpha)
+    for _, piece in ipairs(backdrop) do
+        local v = piece.white
+        piece.texture:SetGradient(piece.orientation, CreateColor(v, v, v, piece.from * alpha), CreateColor(v, v, v, piece.to * alpha))
+    end
 end
 
-local body = BackdropTexture()
-body:SetColorTexture(0, 0, 0)
+local body = BackdropTexture("HORIZONTAL", 1, 1)
 body:SetPoint("BOTTOMRIGHT")
-local bodyFade = BackdropTexture()
-FadeRight(bodyFade, 1)
+local bodyFade = BackdropTexture("HORIZONTAL", 1, 0)
 bodyFade:SetPoint("TOPLEFT", body, "TOPRIGHT")
 bodyFade:SetPoint("BOTTOMLEFT", body, "BOTTOMRIGHT")
 bodyFade:SetWidth(FADE)
--- The bottom edge fades in thin slices, so the corner fades both down and to the right.
+-- The bottom edge fades in 1-unit slices, so the corner fades both down and to the right.
 local above = body
-for i = 1, 8 do
-    local strength = 1 - (i - 0.5) / 8
-    local slice = BackdropTexture()
-    slice:SetColorTexture(0, 0, 0, strength)
+for i = 1, BOTTOM_FADE do
+    local strength = 1 - (i - 0.5) / BOTTOM_FADE
+    local slice = BackdropTexture("HORIZONTAL", strength, strength)
     slice:SetPoint("TOPLEFT", above, "BOTTOMLEFT")
     slice:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT")
-    slice:SetHeight(BOTTOM_FADE / 8)
-    local corner = BackdropTexture()
-    FadeRight(corner, strength)
+    slice:SetHeight(1)
+    local corner = BackdropTexture("HORIZONTAL", strength, 0)
     corner:SetPoint("TOPLEFT", slice, "TOPRIGHT")
     corner:SetPoint("BOTTOMLEFT", slice, "BOTTOMRIGHT")
     corner:SetWidth(FADE)
     above = slice
 end
-local topLine = BackdropTexture("BORDER")
-topLine:SetColorTexture(1, 1, 1)
-topLine:SetGradient("HORIZONTAL", CreateColor(1, 1, 1, 0.4), CreateColor(1, 1, 1, 0))
+local topLine = BackdropTexture("HORIZONTAL", 0.8, 0, true, "BORDER")
 topLine:SetPoint("BOTTOMLEFT", body, "TOPLEFT")
 topLine:SetPoint("BOTTOMRIGHT", bodyFade, "TOPRIGHT")
 PixelUtil.SetHeight(topLine, 1)
-local leftLine = BackdropTexture("BORDER")
-leftLine:SetColorTexture(1, 1, 1)
-leftLine:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.4))
+local leftLine = BackdropTexture("VERTICAL", 0, 0.8, true, "BORDER")
 leftLine:SetPoint("TOPRIGHT", body, "TOPLEFT")
 leftLine:SetPoint("BOTTOMRIGHT", above, "BOTTOMLEFT")
 PixelUtil.SetWidth(leftLine, 1)
@@ -759,7 +756,7 @@ local function ApplyLook()
     local manual, preview = mode == "manual", mode == "preview"
     local showTitle = not manual and not db.LootUI_HideTitle
     local alpha = manual and 0.5 or 0.9 * db.LootUI_BackgroundAlpha
-    for _, texture in ipairs(backdrop) do texture:SetAlpha(alpha) end
+    ShadeBackdrop(alpha)
     title:SetShown(showTitle)
     takeAll:SetShown(manual)
     close:SetShown(manual or preview)
