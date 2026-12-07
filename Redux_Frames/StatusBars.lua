@@ -71,6 +71,8 @@ end
 
 -- Forever's frame and background art are drawn for its full-width bar, so a narrow bar squeezes their bevelled
 -- ends into ovals. Three slices of the same art keep each end square to its height and stretch only the middle.
+-- The original is hidden rather than faded: its squeezed ends showed through as dark corners. No Blizzard code
+-- shows or hides these textures.
 local function slice(region, on)
     if not region then return end
     local parts = slices[region]
@@ -81,7 +83,7 @@ local function slice(region, on)
         and not secret(width) and not secret(height) and width > 2 * height and width < info.width * 0.85
     if not squeezed then
         if parts then
-            region:SetAlpha(1)
+            region:Show()
             for _, part in ipairs(parts) do part:Hide() end
         end
         return
@@ -110,7 +112,7 @@ local function slice(region, on)
     parts[3]:SetWidth(height)
     parts[2]:SetPoint("TOPLEFT", parts[1], "TOPRIGHT")
     parts[2]:SetPoint("BOTTOMRIGHT", parts[3], "BOTTOMLEFT")
-    region:SetAlpha(0)
+    region:Hide()
 end
 
 function addon.UpdateStatusBars()
