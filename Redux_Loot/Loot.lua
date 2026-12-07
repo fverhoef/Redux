@@ -758,7 +758,7 @@ end
 local function ApplyLook()
     local manual, preview = mode == "manual", mode == "preview"
     local showTitle = not manual and not db.LootUI_HideTitle
-    local alpha = manual and 0.8 or 0.9 * db.LootUI_BackgroundAlpha
+    local alpha = manual and 0.5 or 0.9 * db.LootUI_BackgroundAlpha
     for _, texture in ipairs(backdrop) do texture:SetAlpha(alpha) end
     title:SetShown(showTitle)
     takeAll:SetShown(manual)
