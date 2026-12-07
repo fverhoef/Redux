@@ -1,5 +1,7 @@
 ## Interface: 16001
 ## Title: Redux: Loot
+## IconTexture: Interface\AddOns\Redux_Loot\Icon.tga
+## Group: Redux_Core
 ## Notes: Configurable loot window and fast auto loot.
 ## Dependencies: Redux_Core
 ## SavedVariables: Redux_LootDB

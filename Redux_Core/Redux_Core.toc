@@ -1,5 +1,7 @@
 ## Interface: 16001
-## Title: Redux: Core
+## Title: Redux
+## IconTexture: Interface\AddOns\Redux_Core\Icon.tga
+## Group: Redux_Core
 ## Notes: Module registry and settings for Redux.
 
 Core.lua
