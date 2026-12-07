@@ -10,4 +10,5 @@ UnitText.lua
 NameplateComboPoints.lua
 BarLayout.lua
 BarStyle.lua
+StatusBars.lua
 Settings.lua

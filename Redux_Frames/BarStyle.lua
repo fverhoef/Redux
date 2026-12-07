@@ -178,6 +178,8 @@ end
 -- its click in Blizzard's code: it flips the expandBagBar CVar, and the bag manager reports the state. Folded slots
 -- are faded and tucked behind the backpack rather than hidden, so none of Blizzard's show/hide scripts run from here.
 local FOLDING = {CharacterBag0Slot = true, CharacterBag1Slot = true, CharacterBag2Slot = true, CharacterBag3Slot = true}
+-- ItemButtonMixin replaces SetAlpha with a Lua method that fades only the icon and count; this is the frame's own.
+local frameAlpha = getmetatable(UIParent).__index.SetAlpha
 local foldPending = false
 
 local function layoutBags()
@@ -205,7 +207,7 @@ local function layoutBags()
             local foldable = FOLDING[button:GetName()]
             local fold = foldable and not open
             if foldable then
-                button:SetAlpha(fold and 0 or 1)
+                frameAlpha(button, fold and 0 or 1)
                 button:EnableMouse(not fold)
             end
             button:ClearAllPoints()
@@ -240,6 +242,7 @@ function addon.UpdateBarStyle()
     end
     layoutBags()
     styleCaps()
+    addon.UpdateStatusBars()
     addon.LiftBottomFrames()
 end
 

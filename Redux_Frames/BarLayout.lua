@@ -66,9 +66,11 @@ local function arrange(layout)
         place(system.ExtraAbilities, nil, "BOTTOM", "UIParent", "BOTTOM", 0, row + small + MARGIN)
     end
 
+    -- The narrowest status bars, centered under the main bar's border; the Retail bar style scales them to its width.
     local status, narrow = Enum.EditModeStatusTrackingBarSystemIndices, {[Enum.EditModeStatusTrackingBarSetting.Size] = 0}
-    place(system.StatusTrackingBar, status.StatusTrackingBar1, "BOTTOM", "UIParent", "BOTTOM", 0, 17, narrow)
-    place(system.StatusTrackingBar, status.StatusTrackingBar2, "BOTTOM", "UIParent", "BOTTOM", 0, 0, narrow)
+    local shift = addon.BorderShift()
+    place(system.StatusTrackingBar, status.StatusTrackingBar1, "BOTTOM", "UIParent", "BOTTOM", shift, 17, narrow)
+    place(system.StatusTrackingBar, status.StatusTrackingBar2, "BOTTOM", "UIParent", "BOTTOM", shift, 0, narrow)
     place(system.MicroMenu, nil, "BOTTOMRIGHT", "UIParent", "BOTTOMRIGHT", -6, 6,
         {[M.Orientation] = Enum.MicroMenuOrientation.Horizontal, [M.Size] = 6})
     place(system.Bags, nil, "BOTTOMRIGHT", "MicroMenuContainer", "TOPRIGHT", 0, 4,

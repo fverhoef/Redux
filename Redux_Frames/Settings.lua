@@ -5,7 +5,7 @@ local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplat
 scroll:SetPoint("TOPLEFT", 0, -4)
 scroll:SetPoint("BOTTOMRIGHT", -30, 8)
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(420, 735)
+content:SetSize(420, 763)
 scroll:SetScrollChild(content)
 scroll:SetScript("OnSizeChanged", function(_, width) content:SetWidth(width) end)
 
@@ -73,7 +73,7 @@ local function selectOption(key, title, help, choices, y, apply, defaultValue)
 end
 
 local function colorPicker(key, title, help, x, width)
-    local control = button(title, help, x, -613, width)
+    local control = button(title, help, x, -641, width)
     local swatch = control:CreateTexture(nil, "OVERLAY")
     swatch:SetSize(14,14)
     swatch:SetPoint("LEFT", control, "RIGHT", 4, 0)
@@ -118,21 +118,23 @@ apply:SetScript("OnClick", function(self)
 end)
 checkbox("retailBars", "Retail micro menu and bags", "Draw the micro menu and bags with Retail's art: frameless icons, " ..
     "your portrait, and round bag slots beside a large backpack, with Retail's arrow to fold the bag slots away. " ..
-    "Also keeps the cast bar and other bottom frames above the action bars.",
+    "Also fits a narrow XP bar to the main action bar's width, and keeps the cast bar and other bottom frames above the action bars.",
     -135, addon.UpdateBarStyle, false)
 selectOption("endCaps", "Bar end caps", "Choose the art beside the main action bar. Edit Mode can hide the end caps.",
     {{"default", "Game default"}, {"faction", "Retail, by faction"}, {"Gryphon", "Retail gryphons"}, {"Wyvern", "Retail wyverns"}},
     -167, addon.UpdateBarStyle)
-label("Unit frames", 16, -219)
-label("Nameplates", 16, -355)
+checkbox("retailDividers", "Retail XP bar dividers", "Split the experience and reputation bars into Retail's 10 segments, " ..
+    "drawn with Retail's divider art, instead of Forever's 20.", -195, addon.UpdateStatusBars)
+label("Unit frames", 16, -247)
+label("Nameplates", 16, -383)
 local function textField(key, title, scope, y)
     selectOption(key, title, "Always show the selected " .. title:lower() .. " format on " .. scope ..
         ". Game default follows Blizzard's text and mouseover settings.", addon.textChoices, y, addon.RefreshUnits)
 end
-textField("unitHealth", "Health text", "unit frames", -241)
-textField("unitPower", "Power text", "unit frames", -272)
+textField("unitHealth", "Health text", "unit frames", -269)
+textField("unitPower", "Power text", "unit frames", -300)
 local threat = checkButton("Show numeric threat on the target frame",
-    "Show Blizzard's threat percentage when your target has threat data.", -300)
+    "Show Blizzard's threat percentage when your target has threat data.", -328)
 local function refreshThreat()
     threat:SetChecked(C_CVar.GetCVarBool("threatShowNumeric"))
 end
@@ -144,20 +146,20 @@ threat:SetScript("OnClick", function(self)
         UnitFrame_UpdateThreatIndicator(TargetFrame.threatIndicator, TargetFrame.threatNumericIndicator, TargetFrame.feedbackUnit)
     end
 end)
-textField("plateHealth", "Health text", "nameplates", -377)
-textField("platePower", "Power text", "nameplates, beside health when there is no visible power bar", -408)
-selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -439, addon.RefreshUnits, "CovenantSanctum-Renown-Arrow")
+textField("plateHealth", "Health text", "nameplates", -405)
+textField("platePower", "Power text", "nameplates, beside health when there is no visible power bar", -436)
+selectOption("indicator", "Target indicator", "Choose the arrows shown on either side of your target's nameplate.", addon.indicators, -467, addon.RefreshUnits, "CovenantSanctum-Renown-Arrow")
 selectOption("comboPosition", "Combo points", "Show your rogue or cat-form combo points above or below the enemy nameplate that holds them.",
-    {{"off", "Off"}, {"above", "Above nameplate"}, {"below", "Below nameplate"}}, -470, addon.UpdateComboPoints)
-label("Player cast bar", 16, -516)
-checkbox("castPushback", "Show total pushback on the cast timer", "Show seconds added to a cast or lost from a channel beside the countdown. Enable the player cast timer in Edit Mode.", -535, addon.UpdatePushback)
+    {{"off", "Off"}, {"above", "Above nameplate"}, {"below", "Below nameplate"}}, -498, addon.UpdateComboPoints)
+label("Player cast bar", 16, -544)
+checkbox("castPushback", "Show total pushback on the cast timer", "Show seconds added to a cast or lost from a channel beside the countdown. Enable the player cast timer in Edit Mode.", -563, addon.UpdatePushback)
 local sizes = {{"default", "Game default"}}
 for i=8,32 do table.insert(sizes, {i, tostring(i)}) end
-selectOption("timerSize", "Timer font size", "Choose the size of the countdown and pushback text.", sizes, -577, addon.UpdateTimerStyle)
+selectOption("timerSize", "Timer font size", "Choose the size of the countdown and pushback text.", sizes, -605, addon.UpdateTimerStyle)
 colorPicker("timerColor", "Countdown color", "Choose the color of the normal cast countdown.", 20, 130)
 colorPicker("pushbackColor", "Pushback color", "Choose the color of the cumulative pushback in parentheses.", 180, 126)
 
-local reset = button("Reset timer appearance", "Restore the original timer font size and countdown color, and the default red pushback color.", 20, -653, 195)
+local reset = button("Reset timer appearance", "Restore the original timer font size and countdown color, and the default red pushback color.", 20, -681, 195)
 reset:SetScript("OnClick", function()
     addon.db.timerColor, addon.db.pushbackColor, addon.db.timerSize = nil, nil, "default"
     addon.UpdateTimerStyle()
@@ -192,6 +194,7 @@ loader:SetScript("OnEvent", function(self, event, name)
     addon.InitializeRangeColor()
     addon.InitializeBarLayout()
     addon.InitializeBarStyle()
+    addon.InitializeStatusBars()
     addon.InitializePushback()
     addon.InitializeUnits()
     addon.UpdateComboPoints()
