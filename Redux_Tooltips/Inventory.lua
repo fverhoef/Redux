@@ -158,9 +158,11 @@ local function skipMovedLevel(tooltip, line)
     end
 end
 
+-- "?" when the container was never scanned, nil when it holds none of the item.
 local function countText(record, key, id)
     if not record[key] then return "?" end
-    return tostring(record[key][id] or 0)
+    local count = record[key][id] or 0
+    return count > 0 and tostring(count) or nil
 end
 
 -- Records saved before surnames were read joined the two names with a dash.
@@ -175,7 +177,8 @@ local function itemTooltip(tooltip, data)
     local id = data.id
     if not current or isSecret(id) or type(id) ~= "number" then return end
 
-    tooltip:AddDoubleLine("Bags", countText(current, "bags", id), 1, 1, 1, 1, 1, 1)
+    local bags = countText(current, "bags", id)
+    if bags then tooltip:AddDoubleLine("Bags", bags, 1, 1, 1, 1, 1, 1) end
     local bankCount = current.bank and current.bank[id]
     if not current.bank then
         tooltip:AddDoubleLine("Bank", "Visit your bank", 1, 1, 1, 1, 1, 1)
@@ -191,8 +194,12 @@ local function itemTooltip(tooltip, data)
     end
     table.sort(matches, function(a, b) return displayName(a) < displayName(b) end)
     for _, record in ipairs(matches) do
-        local text = "Bags " .. countText(record, "bags", id) .. " / Bank " .. countText(record, "bank", id)
-        tooltip:AddDoubleLine(displayName(record), text, 0.8, 0.8, 0.8, 1, 1, 1)
+        local parts = {}
+        for _, place in ipairs({{"bags", "Bags "}, {"bank", "Bank "}}) do
+            local count = countText(record, place[1], id)
+            if count then parts[#parts + 1] = place[2] .. count end
+        end
+        tooltip:AddDoubleLine(displayName(record), table.concat(parts, " / "), 0.8, 0.8, 0.8, 1, 1, 1)
     end
 end
 
