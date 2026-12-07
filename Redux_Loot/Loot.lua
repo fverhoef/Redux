@@ -4,7 +4,8 @@ local secret = issecretvalue or function() return false end
 -- Row kinds sort money first, then currency, then items.
 local ITEM, CURRENCY, MONEY = 1, 2, 3
 local QUEST_ONGOING, QUEST_NEW = 1, 2
-local SPACING, HEADER = 12, 28
+local PAD, TOP_PAD, BOTTOM_PAD = 12, 8, 10 -- space around the rows
+local FADE, BOTTOM_FADE = 48, 16 -- soft edges of the backdrop beyond the window
 local COIN_ICON = "Interface\\Icons\\INV_Misc_Coin_01"
 local TAKE_ALL = "Take All"
 local CLASS_RANK = {[2] = 90, [4] = 80, [12] = 99}
@@ -57,6 +58,7 @@ local function UpdateSizes()
     font:SetFont((_G.ObjectiveTrackerFont14 or GameFontNormal):GetFont(), fontSize, "OUTLINE")
     local scaled = GetLocale():find("^zh") and Round(0.8 * fontSize) or fontSize
     size.icon = Round(32 / 12 * scaled)
+    size.border = math.max(1, Round(size.icon / 16))
     size.gap = Round(size.icon / 4)
     size.countGap = Round(0.5 * scaled)
     size.name = Round(16 * fontSize)
@@ -252,9 +254,10 @@ local function StackIcons(row, merged)
         local icon = row.stack[i]
         if not icon and i <= shown then
             icon = row:CreateTexture(nil, "ARTWORK", nil, 7 - 2 * i)
-            icon.border = row:CreateTexture(nil, "ARTWORK", nil, 8 - 2 * i)
-            icon.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-            icon.border:SetAllPoints(icon)
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            icon.border = row:CreateTexture(nil, "ARTWORK", nil, 6 - 2 * i)
+            icon.border:SetColorTexture(1, 1, 1)
+            icon.border:SetPoint("CENTER", icon)
             row.stack[i] = icon
         end
         if icon then
@@ -263,6 +266,7 @@ local function StackIcons(row, merged)
             if i <= shown then
                 local shade = 1 - (i - 1) * 0.2
                 icon:SetSize(side, side)
+                icon.border:SetSize(side + 2 * size.border, side + 2 * size.border)
                 icon:SetPoint("TOPLEFT", row.ref, "LEFT", (i - 1) * step, size.icon / 2 - (i - 1) * step)
                 icon:SetTexture(merged[i].icon)
                 icon:SetVertexColor(shade, shade, shade)
@@ -282,6 +286,7 @@ local function Render(row, grew)
     row.mark:Hide()
     row.craft:Hide()
     row.icon:SetSize(size.icon, size.icon)
+    row.border:SetSize(size.icon + 2 * size.border, size.icon + 2 * size.border)
     row.icon:SetTexture(data.icon)
     if data.locked then row.icon:SetVertexColor(0.9, 0, 0) else row.icon:SetVertexColor(1, 1, 1) end
     row.mark:SetSize(Round(size.icon * 0.6), Round(size.icon * 0.6))
@@ -357,7 +362,7 @@ local function ShowTooltip(row)
             if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
             return
         end
-        GameTooltip:SetOwner(row, "ANCHOR_RIGHT", -SPACING, 0)
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT", -PAD, 0)
         if data.slotType == ITEM then GameTooltip:SetLootItem(data.slotIndex) else GameTooltip:SetLootCurrency(data.slotIndex) end
         local compare = ShoppingTooltip1
         if compare and compare:IsShown() then
@@ -423,14 +428,15 @@ local function CreateRow()
     row.highlight = row:CreateTexture(nil, "BACKGROUND")
     row.highlight:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
     row.highlight:SetBlendMode("ADD")
-    row.highlight:SetPoint("TOPLEFT", -SPACING, SPACING / 2)
-    row.highlight:SetPoint("BOTTOMRIGHT", 0, -SPACING / 2)
+    row.highlight:SetPoint("TOPLEFT", -PAD, 4)
+    row.highlight:SetPoint("BOTTOMRIGHT", 0, -4)
     row.highlight:Hide()
-    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon = row:CreateTexture(nil, "ARTWORK", nil, 1)
     row.icon:SetPoint("LEFT", row.ref, "LEFT")
-    row.border = row:CreateTexture(nil, "OVERLAY")
-    row.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    row.border:SetAllPoints(row.icon)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.border = row:CreateTexture(nil, "ARTWORK", nil, 0) -- quality-colored frame behind the cropped icon
+    row.border:SetColorTexture(1, 1, 1)
+    row.border:SetPoint("CENTER", row.icon)
     row.overlay = row:CreateTexture(nil, "OVERLAY", nil, 1)
     row.overlay:SetAllPoints(row.icon)
     row.mark = row:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -520,29 +526,111 @@ end
 
 -- Window ---------------------------------------------------------------------------------------------
 
-local background = win:CreateTexture(nil, "BACKGROUND")
-background:SetColorTexture(0, 0, 0)
-background:SetPoint("TOPLEFT", 0, HEADER)
-background:SetPoint("BOTTOMRIGHT")
-local fade = win:CreateTexture(nil, "BACKGROUND")
-fade:SetColorTexture(1, 1, 1)
-fade:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 1), CreateColor(0, 0, 0, 0))
-fade:SetPoint("TOPLEFT", background, "TOPRIGHT")
-fade:SetPoint("BOTTOMLEFT", background, "BOTTOMRIGHT")
-fade:SetWidth(3 * SPACING)
+-- The backdrop is plain color textures: a dark body that fades out past the right and bottom edges,
+-- with faint lines along the top and left.
+local backdrop = {}
+local function BackdropTexture(layer)
+    local texture = win:CreateTexture(nil, layer or "BACKGROUND")
+    backdrop[#backdrop + 1] = texture
+    return texture
+end
+local function FadeRight(texture, from)
+    texture:SetColorTexture(1, 1, 1)
+    texture:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, from), CreateColor(0, 0, 0, 0))
+end
+
+local body = BackdropTexture()
+body:SetColorTexture(0, 0, 0)
+body:SetPoint("BOTTOMRIGHT")
+local bodyFade = BackdropTexture()
+FadeRight(bodyFade, 1)
+bodyFade:SetPoint("TOPLEFT", body, "TOPRIGHT")
+bodyFade:SetPoint("BOTTOMLEFT", body, "BOTTOMRIGHT")
+bodyFade:SetWidth(FADE)
+-- The bottom edge fades in thin slices, so the corner fades both down and to the right.
+local above = body
+for i = 1, 8 do
+    local strength = 1 - (i - 0.5) / 8
+    local slice = BackdropTexture()
+    slice:SetColorTexture(0, 0, 0, strength)
+    slice:SetPoint("TOPLEFT", above, "BOTTOMLEFT")
+    slice:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT")
+    slice:SetHeight(BOTTOM_FADE / 8)
+    local corner = BackdropTexture()
+    FadeRight(corner, strength)
+    corner:SetPoint("TOPLEFT", slice, "TOPRIGHT")
+    corner:SetPoint("BOTTOMLEFT", slice, "BOTTOMRIGHT")
+    corner:SetWidth(FADE)
+    above = slice
+end
+local topLine = BackdropTexture("BORDER")
+topLine:SetColorTexture(1, 1, 1)
+topLine:SetGradient("HORIZONTAL", CreateColor(1, 1, 1, 0.4), CreateColor(1, 1, 1, 0))
+topLine:SetPoint("BOTTOMLEFT", body, "TOPLEFT")
+topLine:SetPoint("BOTTOMRIGHT", bodyFade, "TOPRIGHT")
+PixelUtil.SetHeight(topLine, 1)
+local leftLine = BackdropTexture("BORDER")
+leftLine:SetColorTexture(1, 1, 1)
+leftLine:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.4))
+leftLine:SetPoint("TOPRIGHT", body, "TOPLEFT")
+leftLine:SetPoint("BOTTOMRIGHT", above, "BOTTOMLEFT")
+PixelUtil.SetWidth(leftLine, 1)
+
 local title = win:CreateFontString(nil, "ARTWORK", "Redux_LootFont")
-title:SetPoint("BOTTOMLEFT", win, "TOPLEFT", SPACING, 6)
+title:SetPoint("BOTTOMLEFT", win, "TOPLEFT", PAD, 5)
 title:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
 title:SetText(YOU_RECEIVED_LABEL or "You received")
-local takeAll = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-takeAll:SetHeight(22)
-takeAll:SetPoint("BOTTOMLEFT", win, "TOPLEFT", SPACING - 2, 2)
-local close = CreateFrame("Button", nil, win, "UIPanelCloseButtonNoScripts")
-close:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", 2, -2)
+
+-- Take All: a flat button with the hotkey drawn as a small keycap.
+local takeAll = CreateFrame("Button", nil, win)
+takeAll:SetHeight(20)
+takeAll:SetPoint("BOTTOMLEFT", win, "TOPLEFT", PAD - 4, 2)
+local takeAllBg = takeAll:CreateTexture(nil, "BACKGROUND")
+takeAllBg:SetAllPoints()
+takeAllBg:SetColorTexture(1, 1, 1, 0.08)
+local takeAllText = takeAll:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+takeAllText:SetText(TAKE_ALL)
+local keycap = CreateFrame("Frame", nil, takeAll)
+keycap:SetHeight(15)
+keycap:SetPoint("LEFT", 4, 0)
+local keyEdge = keycap:CreateTexture(nil, "BACKGROUND")
+keyEdge:SetAllPoints()
+keyEdge:SetColorTexture(0.55, 0.55, 0.55)
+local keyFace = keycap:CreateTexture(nil, "BORDER")
+keyFace:SetPoint("TOPLEFT", 1, -1)
+keyFace:SetPoint("BOTTOMRIGHT", -1, 2)
+keyFace:SetColorTexture(0.12, 0.12, 0.12)
+local keyText = keycap:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+keyText:SetPoint("CENTER", 0, 1)
+takeAll:SetScript("OnEnter", function()
+    takeAllBg:SetColorTexture(1, 1, 1, 0.16)
+    takeAllText:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+end)
+takeAll:SetScript("OnLeave", function()
+    takeAllBg:SetColorTexture(1, 1, 1, 0.08)
+    takeAllText:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+end)
+
+-- Close: a small grey X drawn with two lines.
+local close = CreateFrame("Button", nil, win)
+close:SetSize(16, 16)
+close:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", -4, 4)
+local cross = {close:CreateLine(nil, "ARTWORK"), close:CreateLine(nil, "ARTWORK")}
+cross[1]:SetStartPoint("TOPLEFT", 4, -4)
+cross[1]:SetEndPoint("BOTTOMRIGHT", -4, 4)
+cross[2]:SetStartPoint("TOPRIGHT", -4, -4)
+cross[2]:SetEndPoint("BOTTOMLEFT", 4, 4)
+for _, line in ipairs(cross) do
+    line:SetColorTexture(1, 1, 1)
+    line:SetThickness(1.5)
+    line:SetAlpha(0.55)
+end
+close:SetScript("OnEnter", function() for _, line in ipairs(cross) do line:SetAlpha(1) end end)
+close:SetScript("OnLeave", function() for _, line in ipairs(cross) do line:SetAlpha(0.55) end end)
 local pageDots = {}
 
 local function IsFocused()
-    return win:IsShown() and win:IsMouseOver(HEADER, 0, 0, 3 * SPACING)
+    return win:IsShown() and win:IsMouseOver(win.header or 0, -BOTTOM_FADE, 0, FADE)
 end
 
 local function SetPages(pages)
@@ -555,31 +643,35 @@ local function SetPages(pages)
             dot:SetSize(5, 5)
             pageDots[i] = dot
         end
-        dot:SetPoint("CENTER", win, "LEFT", SPACING / 2, (pages - 2) * 5 - (i - 1) * 10)
+        dot:SetPoint("CENTER", win, "LEFT", PAD / 2, (pages - 2) * 5 - (i - 1) * 10)
         dot:SetShown(i < pages)
     end
 end
 
 local function Layout()
-    local y, width = SPACING, 0
+    local y, width = TOP_PAD, 0
     for _, row in ipairs(active) do
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", SPACING, -y)
+        row:SetPoint("TOPLEFT", PAD, -y)
         y = y + row:GetHeight()
         row.bottom = y
-        y = y + SPACING
+        y = y + size.gap
         width = math.max(width, row.needWidth)
     end
-    width = mode == "manual" and size.row or math.min(width, size.row)
+    width = math.min(width, size.row)
+    if mode == "manual" then width = width + 8 end -- room for the hover nudge
     for _, row in ipairs(active) do row:SetWidth(width) end
-    win:SetSize(width + 2 * SPACING, y)
+    -- Width from the left padding to the right edge that the header controls need.
+    local header = (takeAll:IsShown() and takeAll:GetWidth() + 4) or (title:IsShown() and title:GetStringWidth() + 8) or 0
+    if close:IsShown() then header = header + 20 end
+    win:SetSize(math.max(width + PAD, header) + PAD, y - size.gap + BOTTOM_PAD)
 end
 
 -- After a manual pickup the window ends below the lowest item that is left (unless it grows upwards).
 local function ShrinkToRemaining()
     if win:GetPoint(1) == "BOTTOMLEFT" then return end
     for i = #active, 1, -1 do
-        if active[i].hasItem then return win:SetHeight(active[i].bottom + SPACING) end
+        if active[i].hasItem then return win:SetHeight(active[i].bottom + BOTTOM_PAD) end
     end
 end
 
@@ -599,7 +691,7 @@ local function PositionUnderMouse()
     local x, y = GetCursorPosition()
     local scale = win:GetEffectiveScale()
     win:ClearAllPoints()
-    win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - size.icon - SPACING, math.max(y / scale + 24, 350))
+    win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - size.icon - PAD, math.max(y / scale + 24, 350))
     win:Raise()
 end
 
@@ -619,8 +711,17 @@ end
 local function UpdateTakeAll(inCombat)
     local key = db.LootUI_UseHotkey and db.LootUI_HotkeyName
     local name = key and (MODIFIERS[key] or (not (inCombat or InCombatLockdown()) and GetBindingText(key)))
-    takeAll:SetText(name and ("|cffffffff" .. name .. "|r  " .. TAKE_ALL) or TAKE_ALL)
-    takeAll:SetWidth(takeAll:GetTextWidth() + 28)
+    takeAllText:ClearAllPoints()
+    if name then
+        keyText:SetText(name)
+        keycap:SetWidth(math.max(15, Round(keyText:GetStringWidth()) + 8))
+        keycap:Show()
+        takeAllText:SetPoint("LEFT", keycap, "RIGHT", 5, 0)
+    else
+        keycap:Hide()
+        takeAllText:SetPoint("LEFT", 8, 0)
+    end
+    takeAll:SetWidth(Round((name and keycap:GetWidth() + 9 or 8) + takeAllText:GetStringWidth() + 8))
 end
 
 local function TakeAll()
@@ -655,15 +756,22 @@ local function SetKeyboard(on)
 end
 
 local function ApplyLook()
-    local manual = mode == "manual"
+    local manual, preview = mode == "manual", mode == "preview"
     local showTitle = not manual and not db.LootUI_HideTitle
-    background:SetAlpha(manual and 0.9 or 0.9 * db.LootUI_BackgroundAlpha)
-    fade:SetAlpha(manual and 0.9 or 0.9 * db.LootUI_BackgroundAlpha)
-    background:SetPoint("TOPLEFT", 0, (showTitle or manual or mode == "preview") and HEADER or 0)
+    local alpha = manual and 0.8 or 0.9 * db.LootUI_BackgroundAlpha
+    for _, texture in ipairs(backdrop) do texture:SetAlpha(alpha) end
     title:SetShown(showTitle)
     takeAll:SetShown(manual)
-    close:SetShown(manual or mode == "preview")
+    close:SetShown(manual or preview)
     UpdateTakeAll()
+    if manual then
+        win.header = 26
+    elseif showTitle or preview then
+        win.header = math.max(Round(title:GetStringHeight()) + 10, preview and 24 or 0)
+    else
+        win.header = 0
+    end
+    body:SetPoint("TOPLEFT", 0, win.header)
     UpdateStrata()
 end
 
@@ -1278,8 +1386,8 @@ function addon.ApplySettings()
     if not mode then return LoadPosition() end
     if mode ~= "manual" then LoadPosition() end
     for _, row in ipairs(active) do Render(row) end
+    ApplyLook() -- before Layout, which sizes the window around the header controls
     Layout()
-    ApplyLook()
 end
 
 function addon.InitializeLoot(saved)
