@@ -88,11 +88,24 @@ local function decorateName(line, unit, player, db)
     if value ~= raw then line:SetText(value) end
 end
 
+-- Same ranges as Forever's nameplate level badge; Blizzard's quest formula greys mobs out too early here.
+local function difficultyColor(unit)
+    local mine, theirs = UnitEffectiveLevel("player"), UnitEffectiveLevel(unit)
+    local range = C_QuestLog.GetTrivialRange and C_QuestLog.GetTrivialRange()
+    if not valid(mine) or not valid(theirs) or not valid(range) then return end
+    local diff = theirs - mine
+    if diff < -range then return TRIVIAL_DIFFICULTY_COLOR end
+    if diff <= -3 then return EASY_DIFFICULTY_COLOR end
+    if diff <= 2 then return FAIR_DIFFICULTY_COLOR end
+    return diff <= 4 and DIFFICULT_DIFFICULTY_COLOR or IMPOSSIBLE_DIFFICULTY_COLOR
+end
+
 local function levelText(unit, player)
     local level = UnitLevel(unit)
     if not valid(level) or level == 0 then return end
-    local color = level < 0 and {r=1,g=0.1,b=0.1} or GetQuestDifficultyColor(level)
+    local color = level < 0 and {r=1,g=0.1,b=0.1} or difficultyColor(unit)
     local function colored(value, c)
+        if not c then return value end
         return ("|cff%02x%02x%02x%s|r"):format(math.floor(c.r*255+0.5), math.floor(c.g*255+0.5), math.floor(c.b*255+0.5), value)
     end
     local parts = {colored(level < 0 and "??" or tostring(level), color)}
