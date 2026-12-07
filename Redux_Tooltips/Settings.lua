@@ -41,7 +41,7 @@ checkbox("guildRank", "Show guild rank", -202, "Append the player’s guild rank
 
 checkbox("itemLevel", "Show item level beneath equipment names", -382, "Show the specific item’s level directly below its name on equippable gear.")
 checkbox("itemCounts", "Show bag and bank counts", -414, "Show quantities in your bags and personal bank. Visit the bank to refresh its saved count.")
-checkbox("altCounts", "Include recorded characters", -446, "Include characters recorded with this item in their bags or bank, with the last scan date. Requires item counts.")
+checkbox("altCounts", "Include recorded characters", -446, "Include characters recorded with this item in their bags or bank. Requires item counts.")
 
 checkbox("itemID", "Show item IDs", -476, "Display the numeric item ID on item tooltips.")
 checkbox("spellID", "Show spell and aura IDs", -506, "Display the numeric spell ID on spell and aura tooltips.")

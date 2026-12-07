@@ -36,7 +36,7 @@ local function snapshot()
         bags[#bags + 1] = KEYRING_CONTAINER
     end
     local counts = scan(bags)
-    if counts then current.bags, current.bagsAt = counts, time() end
+    if counts then current.bags = counts end
     if not bankOpen then return end
 
     local bankType = Enum.BankType.Character
@@ -60,18 +60,20 @@ local function snapshot()
             if not emptySlot then containers[#containers + 1] = bag end
         end
         counts = scan(containers)
-        if counts then current.bank, current.bankAt = counts, time() end
+        if counts then current.bank = counts end
     end
 end
 
 local function identify()
     currentGUID = UnitGUID("player")
-    local name, realm = UnitFullName("player")
+    -- Forever names are a first name and a surname.
+    local name, surname = UnitName("player")
     if not currentGUID or not name then return end
     local records = addon.db.characters
     current = records[currentGUID] or {}
     records[currentGUID] = current
-    current.name = name .. "-" .. ((realm and realm ~= "") and realm or GetRealmName())
+    current.name = (type(surname) == "string" and surname ~= "") and (name .. " " .. surname) or name
+    current.bagsAt, current.bankAt = nil, nil
 end
 
 function addon.UpdateTracking()
@@ -156,11 +158,14 @@ local function skipMovedLevel(tooltip, line)
     end
 end
 
-local function countText(record, key, id, dated)
+local function countText(record, key, id)
     if not record[key] then return "?" end
-    local value = tostring(record[key][id] or 0)
-    if dated then value = value .. " (" .. date("%Y-%m-%d", record[key .. "At"]) .. ")" end
-    return value
+    return tostring(record[key][id] or 0)
+end
+
+-- Records saved before surnames were read joined the two names with a dash.
+local function displayName(record)
+    return ((record.name or "?"):gsub("%-", " "))
 end
 
 local function itemTooltip(tooltip, data)
@@ -184,10 +189,10 @@ local function itemTooltip(tooltip, data)
             matches[#matches + 1] = record
         end
     end
-    table.sort(matches, function(a, b) return a.name < b.name end)
+    table.sort(matches, function(a, b) return displayName(a) < displayName(b) end)
     for _, record in ipairs(matches) do
-        local text = "Bags " .. countText(record, "bags", id, true) .. " / Bank " .. countText(record, "bank", id, true)
-        tooltip:AddDoubleLine(record.name, text, 0.8, 0.8, 0.8, 1, 1, 1)
+        local text = "Bags " .. countText(record, "bags", id) .. " / Bank " .. countText(record, "bank", id)
+        tooltip:AddDoubleLine(displayName(record), text, 0.8, 0.8, 0.8, 1, 1, 1)
     end
 end
 
